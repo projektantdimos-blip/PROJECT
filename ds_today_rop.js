@@ -23,11 +23,30 @@
   function reload() { return load().then(function () { if (visible()) paint(); }); }
   function visible() { return S.el && document.body.contains(S.el); }
 
-  function dlgHtml() {
-    if (!S.dlg) return "";
-    var v = S.dlg.value || new Date().toISOString().slice(0, 10);
-    return '<div class="tr-dlg"><label>' + E(S.dlg.title) + '</label><input type="date" id="trDlgDate" value="' + v + '"' + (S.dlg.min ? ' min="' + S.dlg.min + '"' : "") + '>'
-      + '<button class="btn primary sm" data-trdlgok="1">Сохранить</button><button class="btn ghost sm" data-trdlgx="1">Отмена</button></div>';
+  function callDialog(row, isKp) {
+    const options=(name,label,choices)=>'<fieldset class="td-choice" data-group="'+name+'"><legend>'+label+' *</legend><div class="pair">'+
+      choices.map(([value,text])=>'<label><input type="radio" required name="'+name+'" value="'+value+'">'+text+'</label>').join('')+'</div></fieldset>';
+    todayDialog({role:'sales',title:(isKp?'Звонок по КП №':'Звонок · №')+row.number+' '+row.customer,
+      subtitle:[row.goal||row.script,money(row.amount)].filter(Boolean).join(' · '),
+      fields:options('answered','Дозвонился?',[['yes','Да'],['no','Нет']])+
+        (isKp?options('result','Итог',[['agree','Согласились'],['recall','Следующий контакт'],['refuse','Отказ']]):'')+
+        '<label data-group="day">'+(isKp?'Дата контакта':'Оплатит до')+' *<input required name="day" type="date"></label>'+
+        (isKp?'<label data-group="reason">Причина отказа *<select required name="reason"><option value="">— выберите —</option>'+S.d.refuse_reasons.map(r=>'<option>'+E(r)+'</option>').join('')+'</select></label>':'')+
+        '<label>Комментарий<input name="note" placeholder="Что сказал клиент"></label>',
+      setup(form){
+        form.elements.day.value=S.d.next_default||S.d.today||new Date().toLocaleDateString('sv-SE');
+        function update(){
+          const yes=form.elements.answered.value==='yes',result=form.elements.result?.value;
+          for(const [group,show] of [['result',yes],['day',yes&&(!isKp||result==='recall')],['reason',yes&&result==='refuse']]){
+            const box=form.querySelector('[data-group="'+group+'"]');if(!box)continue;
+            box.hidden=!show;box.querySelectorAll('input,select').forEach(el=>el.disabled=!show);
+          }
+        }
+        form.addEventListener('change',update);update();
+      },submitLabel:'Сохранить',onSubmit:async v=>{
+        const kind=v.answered==='no'?(isKp?'kp_noanswer':'money_noanswer'):isKp?'kp_'+v.result:'promise';
+        await api('/today/rop/act',{kind,ref:row.ref,note:v.note,amount:row.amount,date:v.day||S.d.next_default||S.d.today,reason:v.reason});await reload();
+      }});
   }
   function act(kind, ref, extra) {
     var body = Object.assign({ kind: kind, ref: ref }, extra || {});
@@ -53,53 +72,102 @@
 
   /* ---------- секции: рамка + цветная шапка + строки ---------- */
   function missedSec(d) {
-    if (!d.missed.length) return "";
-    return '<div class="tr-sec" style="border-color:#c0675f">' + secHead("#c0675f", false, "", "Пропущенные входящие", d.missed.length, "перезвонить в течение 30 минут")
-      + d.missed.map(function (m) {
-        return '<div class="tr-row"><div class="tr-row-l"><span class="tr-name">' + E(m.who) + (m.kp ? " · " + E(m.kp) : "") + '</span><span class="tr-status">звонил ' + E(m.when) + " · " + E(m.phone) + '</span></div><div class="tr-row-r"><div class="tr-btns">'
-          + '<button class="btn ok sm" data-trmiss="' + m.call_id + ':done">Перезвонил</button><button class="btn ghost sm" data-trmiss="' + m.call_id + ':fail">Не дозвонился</button></div></div></div>';
-      }).join("") + "</div>";
+    var calls = d.missed || [];
+    var rows = calls.map(function (m) {
+      var id = E(m.call_id);
+      return '<tr><td>Звонок</td><td>' + E(m.who) + '<br>' + E(m.phone) +
+        '</td><td>' + E(m.kp || "—") + '</td><td>—</td><td>Звонил ' + E(m.when) +
+        '</td><td><div class="tr-btns"><button class="btn ok sm" data-trmiss="' + id +
+        ':done">Перезвонил</button><button class="btn ghost sm" data-trmiss="' + id +
+        ':fail">Не дозвонился</button></div></td></tr>';
+    });
+    var headers = ["Тип", "Клиент", "Суть звонка", "Сумма", "Статус", "Что сделать"];
+    return '<div class="tr-sec">' + secHead("#374151", false, "", "Пропущенные звонки", calls.length, "перезвонить за 30 минут") +
+      (rows.length ? '<div class="today-project-scroll"><table class="today-project-table"><thead><tr>' +
+        headers.map(h => "<th>" + h + "</th>").join("") + '</tr></thead><tbody>' + rows.join("") +
+        '</tbody></table></div>' : '<div class="tr-hint">Пропущенных звонков нет.</div>') + '</div>';
+  }
+
+  function salesTable(headers, rows, empty) {
+    if (!rows.length) return '<div class="tr-hint">' + empty + '</div>';
+    return '<div class="today-project-scroll"><table class="today-project-table"><thead><tr>' +
+      headers.map(h => '<th scope="col">' + h + '</th>').join("") +
+      '</tr></thead><tbody>' + rows.map(cells => '<tr>' +
+        cells.map(cell => '<td>' + cell + '</td>').join("") + '</tr>').join("") +
+      '</tbody></table></div>';
   }
 
   function moneySec(d) {
     var legend = '<span class="tr-legend"><b class="l1">1</b>напоминание</span> · <span class="tr-legend"><b class="l2">2</b>фиксируем дату письменно</span> · <span class="tr-legend"><b class="l3">3</b>претензия от тебя по шаблону</span>';
     return '<div class="tr-sec" style="border-color:#d9bc72">' + secHead("#ecd08f", true, "b-dark", "Деньги сегодня", d.money.length, "обещали оплату, ждём аванс, просрочка по договору · сверху больше денег и дольше ждём")
-      + d.money.map(function (m) {
-        var isDlg = S.dlg && S.dlg.kind === "promise" && S.dlg.ref === m.ref;
-        return '<div class="tr-row"><div class="tr-row-l"><span><span class="tr-step s' + m.step + '">шаг ' + m.step + '</span> <a class="tr-name" href="#/commerce-payments/' + (m.kind === "post" ? "order/" : "") + E(m.id) + '">№' + E(m.number) + " · " + E(m.customer) + '</a></span>'
-          + '<span class="tr-status">' + E(m.status) + '</span>'
-          + '<div class="tr-say"><b>Что сказать:</b> «' + E(m.script) + '»' + (isDlg ? dlgHtml() : "") + "</div></div>"
-          + '<div class="tr-row-r"><span class="tr-amt2">' + money(m.amount) + '</span><div class="tr-btns">'
-          + '<button class="btn primary sm" data-trpromise="' + m.ref + '" data-amount="' + Math.round(m.amount) + '">Оплатит: дата</button>'
+      + salesTable(["Тип", "Проект", "Ситуация", "Сумма", "Статус", "Что сделать"], d.money.map(function (m) {
+        var project = '<a class="tr-name" href="#/commerce-payments/' + (m.kind === "post" ? "order/" : "") +
+          E(m.id) + '">№' + E(m.number) + ' · ' + E(m.customer) + '</a>';
+        var buttons = '<button class="btn primary sm" data-trpromise="' + m.ref + '" data-amount="' + Math.round(m.amount) + '">Позвонил</button>'
           + (m.step >= 3 ? '<button class="btn ghost sm" data-tract="claim|' + m.ref + '">Отправил претензию</button>' : '<button class="btn ghost sm" data-tract="fix|' + m.ref + '">Зафиксировал письмом</button>')
-          + '<button class="btn ghost sm" data-tract="money_noanswer|' + m.ref + '">Не дозвонился</button></div></div></div>';
-      }).join("")
+          + '<button class="btn ghost sm" data-tract="money_noanswer|' + m.ref + '">Не дозвонился</button>';
+        return ["Оплата", project, E(m.script), money(m.amount), E(m.status) + '<br>Шаг ' + E(m.step),
+          '<div class="tr-btns">' + buttons + '</div>'];
+      }), "На сегодня оплат нет.")
       + (d.money.length ? '<div class="tr-sec-f"><span>' + legend + '</span><button class="btn ghost sm" data-trhelp="1"' + (d.help.used >= d.help.limit ? " disabled" : "") + '>Нужна помощь Дмитрия · в этом месяце: ' + d.help.used + " из " + d.help.limit + "</button></div>" : "")
       + "</div>";
   }
 
   function kpSec(d) {
     return '<div class="tr-sec" style="border-color:#5b84c4">' + secHead("#5b84c4", false, "b-blue", "Звонки по КП", d.kp.length, "подобраны на сегодня: сумма × давность контакта · норма 10–15 в день")
-      + d.kp.slice(0, d.calls.goal).map(function (k) {
-        var isDlg = S.dlg && S.dlg.ref === k.ref;
-        return '<div class="tr-row"><div class="tr-row-l"><a class="tr-name" href="#/commerce-kp/' + E(k.id) + '">КП №' + E(k.number) + " · " + E(k.customer) + '</a>'
-          + '<span class="tr-status">' + E(k.status) + (k.ctx ? " · " + E(k.ctx) : "") + '</span>'
-          + '<div class="tr-say"><b>Цель звонка:</b> ' + E(k.goal) + (isDlg ? dlgHtml() : "") + "</div></div>"
-          + '<div class="tr-row-r"><span class="tr-amt2">' + money(k.amount) + '</span><div class="tr-btns">'
-          + '<button class="btn primary sm" data-trkp="agree|' + k.ref + '">Договорились: дата</button>'
-          + '<button class="btn ghost sm" data-trkp="recall|' + k.ref + '">Перезвонить: дата</button>'
-          + '<button class="btn ghost sm" data-trkp="noanswer|' + k.ref + '">Не дозвонился</button>'
-          + '<button class="btn danger sm" data-trrefuse="' + k.ref + '">Отказ</button></div></div></div>';
-      }).join("")
+      + salesTable(["Тип", "КП", "Цель звонка", "Сумма", "Статус", "Что сделать"], d.kp.slice(0, d.calls.goal).map(function (k) {
+        var project = '<a class="tr-name" href="#/commerce-kp/' + E(k.id) + '">КП №' + E(k.number) + ' · ' + E(k.customer) + '</a>';
+        var buttons = '<button class="btn primary sm" data-trkp="'+E(k.ref)+'">Позвонил</button>';
+        return ["КП", project, E(k.goal), money(k.amount), [k.status, k.ctx].filter(Boolean).map(E).join(" · "),
+          '<div class="tr-btns">' + buttons + '</div>'];
+      }), "Звонков по КП на сегодня нет.")
       + '<div class="tr-sec-f"><span>Ещё ' + Math.max(0, d.kp.length - d.calls.goal) + ' звонков добавятся из очереди «без даты» (' + d.kp_nodate + ' КП), когда закроешь эти. Цель — «без даты» = 0 к пятнице.</span></div></div>';
   }
 
-  function tasksSec(d) {
-    var list = d.tasks || [];
-    return '<div class="tr-sec" style="border-color:#8a99ae">' + secHead("#8a99ae", false, "", "Мои задачи на сегодня", list.length, "")
+  function quoteDialog(row, free) {
+    todayDialog({role:"sales", title:(free ? "Не платная" : "Цена платной корректировки") + " · №" + row.number,
+      subtitle:[row.customer,row.object].filter(Boolean).join(" · "), submitLabel:free ? "Вернуть Полине" : "Назначить цену",
+      fields:(free ? "" : '<div class="pair"><label>Цена, ₽ *<input name="amount" inputmode="decimal" required placeholder="Например: 12 000"></label>' +
+        '<label>Оплата<select name="terms"><option>100% до начала работы</option><option>50/50</option></select></label></div>') +
+        '<label>' + (free ? "Почему бесплатно *" : "Комментарий для Полины") + '<textarea name="note" maxlength="300" ' +
+        (free ? 'required placeholder="Например: наша ошибка в спецификации, правим бесплатно"' : 'placeholder="Например: скидка 10%, постоянный клиент"') +
+        '></textarea></label><div class="hint">' + (free ? "Корректировка вернётся Полине как бесплатная и уйдёт Ивану." : "Полина сообщит цену заказчику.") + '</div>',
+      onSubmit:async v => {
+        await api("/today/rop/act",{...v, amount:(v.amount || "0").replace(/\s/g,"").replace(",","."),kind:free ? "fix_free" : "fix_price",ref:String(row.id)});
+        await reload();
+      }});
+
+  }
+  function commercialIntake(d, section) {
+    var quotes = d.fix_quotes || [], requests = d.requests || [];
+    var fixes = quotes.map(x => ["Корректировка", "№" + E(x.number) + " · " + E(x.customer) + "<br>" + E(x.object || ""), E(x.remarks),
+      "—", "Ждёт цену · круг " + E(x.n) + (x.created_by ? "<br>от " + E(x.created_by) : ""), '<button class="btn primary sm" data-trprice="' + E(x.id) + '">Назначить цену</button>' +
+      '<button class="btn ghost sm" data-trfree="' + E(x.id) + '">это не платная</button>' +
+      '<button class="btn ghost sm" data-trask="ask_ops" data-ref="' + E(x.id) + '">вопрос Полине</button>']);
+    var leads = requests.map(x => ["Запрос", E(x.customer), E(x.object), money(x.amount), x.due ? "КП до " + E(x.due) : E(x.status),
+      '<button class="btn ok sm" data-trsent="' + E(x.id) + '">КП отправил</button>' +
+      '<button class="btn ghost sm" data-trask="ask_design" data-ref="' + E(x.id) + '">вопрос Ивану: срок</button>']);
+    if (section === 'fixes') return '<section class="tr-sec">' + secHead("#c4722e", false, "", "Платные корректировки: назначить цену", fixes.length,
+      "решаете вы · работа начинается после оплаты") + salesTable(["Тип","Проект","Что за корректировка","Сумма","Статус","Что сделать"], fixes, "Корректировок нет.") + '</section>';
+    return '<section class="tr-sec">' + secHead("#2f6bd0", false, "", "Новые запросы без КП", leads.length, "КП — за 1 рабочий день") +
+      salesTable(["Тип","Клиент","Запрос","Сумма","Статус","Что сделать"], leads, "Новых запросов нет.") + '</section>';
+  }
+  function tasksSec(d, index) {
+    var groups = [
+      ["Вопросы вам от коллег", "#6a5bb5", "норма ответа до 2 часов", []],
+      ["Выставить счета", "#3f8a5e", "После сдачи проекта", []],
+      ["Мои задачи на сегодня", "#8a99ae", "", []]
+    ];
+    (d.tasks || []).forEach(function (t) {
+      groups[t.question ? 0 : /^Выставить счёт на остаток:/.test(t.title) ? 1 : 2][3].push(t);
+    });
+    return groups.filter((g,i) => i === index && (g[3].length || i === 2)).map(function(g) {
+      var list = g[3];
+      return '<div class="tr-sec" data-task-group style="border-color:' + g[1] + '">' + secHead(g[1], false, "", g[0], list.length, g[2])
       + (list.length ? list.map(function (t) {
         return '<div class="tr-row"><div class="tr-row-l"><span class="tr-name">' + (t.question ? '<a href="#/t/' + t.id + '">' + E(t.title) + ' · Ответить</a>' : E(t.title)) + '</span>' + (t.due ? '<span class="tr-status">к ' + E(t.due) + "</span>" : "") + '</div><div class="tr-row-r"><button class="btn ghost sm" data-trtdone="' + t.id + '">Готово</button></div></div>';
       }).join("") : '<div class="tr-hint">На сегодня ничего. Добавь задачу кнопкой «+ Задача» сверху.</div>') + "</div>";
+    }).join("");
   }
 
   function summarySec(d) {
@@ -111,12 +179,6 @@
       + '<div class="tr-sumit"><span>Договорились по КП</span><b>' + s.kp_agreed + "</b></div>"
       + '<div class="tr-sumit"><span>Отказов</span><b>' + s.kp_refused + "</b></div>"
       + '<div class="tr-sumit"><span>Не дозвонился</span><b>' + s.no_answer + '</b></div></div></div>';
-  }
-
-  function refuseHtml(d) {
-    if (!S.refuse) return "";
-    return '<div class="tr-sec" style="border-color:#c0392b"><div class="tr-dlg" style="margin:12px 18px"><label>Причина отказа</label><select id="trRefuseReason">' + d.refuse_reasons.map(function (r) { return "<option>" + E(r) + "</option>"; }).join("")
-      + '</select><button class="btn primary sm" data-trrefuseok="' + S.refuse + '">Записать отказ</button><button class="btn ghost sm" data-trrefusex="1">Отмена</button></div></div>';
   }
 
   function cfgHtml(d) {
@@ -135,7 +197,9 @@
     S.el.innerHTML = '<div class="ds dspage tr">'
       + '<div class="tr-head"><div><h1 class="tr-h1">Сегодня, ' + headDate() + '</h1><div class="tr-sub">' + E(d.greet) + '</div></div>'
       + '<div class="tr-headbtns"><button class="btn ghost sm" data-trtasks="1">Мои задачи · ' + (d.tasks || []).length + '</button><button class="btn primary sm" data-trnewtask="1">+ Задача</button></div></div>'
-      + tiles(d) + '<div class="tr-duo">' + tasksSec(d) + summarySec(d) + "</div>" + missedSec(d) + moneySec(d) + kpSec(d) + refuseHtml(d) + cfgHtml(d)
+      + '<nav class="tr-registry-tabs" aria-label="Коммерция"><a aria-current="page" href="#/today">Сегодня</a><a href="#/commerce-kp">Реестр КП →</a><a href="#/commerce-payments">Реестр оплат →</a></nav>'
+       + missedSec(d) + tasksSec(d,0) + commercialIntake(d,"fixes") + tasksSec(d,1) + moneySec(d) + commercialIntake(d,"requests") + kpSec(d) + tasksSec(d,2)
+      + summarySec(d) + tiles(d) + cfgHtml(d)
       + "</div>";
   }
 
@@ -144,16 +208,43 @@
     if (!S.el || !S.el.contains(e.target)) return;
     var t = e.target.closest("button"); if (!t || t.disabled) return;
     var d = t.dataset;
+    if (d.trask) {
+      var pol=d.trask==="ask_ops", target=pol?"Полине":"Ивану";
+      var context=(pol?S.d.fix_quotes:S.d.requests).find(x=>x.id===Number(d.ref));
+      todayDialog({role:"sales",title:"Вопрос "+target+(context?" · "+context.customer:""),subtitle:context?(context.remarks||context.object):"",
+        fields:(pol?'<label>Тема *<select name="topic" required><option value="">— выберите —</option>'+["Ход проекта","Корректировка","Сдача и счёт","ТЗ","Другое"].map(x=>'<option>'+x+'</option>').join("")+'</select></label>':"")+
+          '<label>Вопрос *<textarea name="note" maxlength="300" required placeholder="'+(pol?'Например: клиент спрашивает, когда будет проект':'Например: ближайшая дата старта для склада 1 200 м², СПС и СОУЭ?')+'">'+(!pol&&context?E("Ближайшая дата старта и срок для: "+context.customer+", "+context.object+"?"):"")+'</textarea></label>'+
+          '<div class="hint">Вопрос придёт '+target+' задачей в «Сегодня», норма ответа до 2 часов.</div>',
+        submitLabel:"Отправить "+target,onSubmit:async v=>{await api("/today/rop/act",{kind:d.trask,ref:d.ref,note:v.note,topic:v.topic});await reload();}});
+      return;
+    }
+    if (d.trprice || d.trfree) {
+      var row = S.d.fix_quotes.find(x => x.id === Number(d.trprice || d.trfree));
+      if (row) quoteDialog(row, !!d.trfree);
+      return;
+    }
+    if (d.trsent) {
+      todayDialog({role:"sales",title:"КП отправил",fields:'<label>Дата следующего контакта *<input type="date" required name="day" min="'+E(S.d.today)+'" value="'+E(S.d.next_default || S.d.today)+'"></label>',
+        submitLabel:"Сохранить",onSubmit:async v=>{await api("/kp/"+d.trsent+"/status",{status:"КП отправлено",next_contact:v.day});await reload();}});
+      return;
+    }
     if (d.trreload) { reload(); return; }
-    if (d.trnewtask) { if (window.DS && DS.newTask) DS.newTask({}); return; }
-    if (d.trtasks) { var secs = S.el.querySelectorAll(".tr-sec"), ts = secs[0]; if (ts) ts.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
-    if (d.trmiss) { var p = d.trmiss.split(":"); act(p[1] === "done" ? "missed_done" : "missed_fail", p[0]); return; }
-    if (d.trpromise) { S.dlg = { kind: "promise", ref: d.trpromise, title: "Оплатит (дата)", amount: +d.amount || 0 }; paint(); return; }
-    if (d.trkp) { var q = d.trkp.split("|"); S.dlg = { kind: q[0], ref: q[1], title: q[0] === "agree" ? "Договорились — следующий шаг (дата)" : "Перезвонить (дата)", min: new Date().toISOString().slice(0, 10) }; paint(); return; }
+    if (d.trnewtask) { todayDialog({role:"sales",title:"Новая задача",subtitle:"Появится в «Мои задачи»",fields:'<label>Что сделать *<textarea required name="title" maxlength="200"></textarea></label><label>Срок<input name="due" type="date" value="'+E(S.d.today)+'"></label>',submitLabel:"Добавить",onSubmit:async v=>{await api("/tasks",v);await reload();}}); return; }
+    if (d.trtasks) { var ts = S.el.querySelector("[data-task-group]"); if (ts) ts.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    if (d.trmiss) {
+      const split=d.trmiss.lastIndexOf(":"), ref=d.trmiss.slice(0,split), call=S.d.missed.find(x=>String(x.call_id)===ref);
+      if(!call)return;
+      if(d.trmiss.slice(split+1)==="fail"){act("missed_fail",ref);return;}
+      todayDialog({role:"sales",title:"Перезвонил · "+call.who,subtitle:[call.phone,call.kp].filter(Boolean).join(" · "),
+        fields:'<label>Итог разговора *<textarea name="note" maxlength="300" required placeholder="Например: нужно КП на СПС, офис 600 м², срок до 15.12"></textarea></label><fieldset class="td-choice"><legend>Что дальше *</legend><div class="pair">'+
+        [["self","Решил сам"],["request","Новый запрос → КП"],["design","Вопрос Ивану"],["ops","Вопрос Полине"]].map(([v,t])=>'<label><input type="radio" required name="result" value="'+v+'">'+t+'</label>').join("")+'</div></fieldset>',
+        submitLabel:"Сохранить",onSubmit:async v=>{await api("/today/rop/act",{kind:"missed_done",ref,...v});await reload();}});return;
+    }
+    if (d.trpromise || d.trkp) {
+      const row=(d.trkp?S.d.kp:S.d.money).find(x=>x.ref===(d.trkp||d.trpromise));
+      if(row)callDialog(row,!!d.trkp);return;
+    }
     if (d.tract) { var a = d.tract.split("|"); act(a[0], a[1]); return; }
-    if (d.trrefuse) { S.refuse = d.trrefuse; paint(); return; }
-    if (d.trrefuseok) { var rs = document.getElementById("trRefuseReason"); act("kp_refuse", d.trrefuseok, { reason: rs ? rs.value : "" }); return; }
-    if (d.trrefusex) { S.refuse = null; paint(); return; }
     if (d.trhelp) { act("help", (S.d.money[0] || {}).ref || "", { note: "помощь по оплате" }); return; }
     if (d.trtdone) { api("/tasks/" + d.trtdone + "/done", {}).then(function () { toast("Готово"); reload(); }, function (er) { toast(String(er)); }); return; }
     if (d.trcfg) {
@@ -161,15 +252,7 @@
         .then(function () { toast("Настройки сохранены"); reload(); }, function (er) { toast(String(er && er.message || er)); });
       return;
     }
-    if (d.trdlgok) {
-      var inp = document.getElementById("trDlgDate");
-      if (!inp || !inp.value) return toast("Выберите дату");
-      if (S.dlg.kind === "promise") act("promise", S.dlg.ref, { date: inp.value, amount: S.dlg.amount, note: "обещал " + inp.value });
-      else if (S.dlg.kind === "agree") act("kp_agree", S.dlg.ref, { date: inp.value });
-      else if (S.dlg.kind === "recall") act("kp_recall", S.dlg.ref, { date: inp.value });
-      return;
-    }
-    if (d.trdlgx) { S.dlg = null; paint(); return; }
+
   });
 
   T.mount = function (el) {

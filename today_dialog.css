@@ -1,0 +1,42 @@
+
+.td-modal {--head:#3b6596;box-sizing:border-box;width:min(600px,calc(100% - 32px));max-height:calc(100% - 32px);border:2px solid var(--head);border-radius:18px;padding:0;color:var(--ink,#15202e);background:var(--surface,#fff);box-shadow:0 20px 50px #15202e4d;font:600 14px/1.4 system-ui,sans-serif}
+.td-modal[data-role=sales]{--head:#3e4a59}.td-modal::backdrop{background:#15202e73}
+.td-modal header,.td-modal footer,.td-modal .pair{display:flex;gap:12px}
+.td-modal header{align-items:flex-start;justify-content:space-between;padding:16px 20px;background:var(--head);color:white}
+.td-modal header h3{margin:0;font-size:19px;font-weight:800;color:inherit}.td-modal header p{margin:3px 0 0;font-size:13.5px}
+.td-modal-body{padding:16px 20px;display:grid;gap:14px}
+.td-modal label{display:grid;gap:6px;min-width:0;font-weight:750}.td-modal .pair>*{flex:1;min-width:0}
+.td-modal :is(input,select,textarea){box-sizing:border-box;width:100%;font:inherit;color:inherit;background:var(--surface,#fff);border:1.5px solid #c3cad5;border-radius:9px;min-height:38px;padding:7px 10px}
+.td-modal textarea{min-height:96px;resize:vertical}.td-modal button{font:inherit;cursor:pointer;border:1px solid #c9d0d9;border-radius:9px;padding:8px 14px}
+.td-modal header button{background:#ffffff30;color:white;border:0;font-size:18px}.td-modal footer{border-top:1px solid #c9d0d9;padding:14px 20px;background:var(--surface-2,#f6f8fb)}
+.td-modal [type=submit]{background:var(--head);color:white}.td-modal .hint{padding:10px 12px;background:var(--surface-2,#eef1f4);border-radius:9px}
+.td-modal [role=alert]{margin:0;color:#b33729}.td-modal [role=alert]:empty,.td-modal [hidden]{display:none}
+@media(max-width:520px){.td-modal .pair{flex-direction:column}}
+
+.td-modal footer button {flex:1;font-weight:750}
+.td-modal[data-role=ops] header {background:#e9eff8;color:#15202e;border-bottom:1px solid #c3ccd8}
+.td-modal[data-role=ops] header button {background:white;color:#364457}
+.td-modal[data-role=ops] [type=submit] {background:#4b896c}
+.td-modal .td-choice {margin:0;border:0;padding:0}.td-modal .td-choice .pair {justify-content:flex-start}
+.td-modal .td-choice label {position:relative;display:inline-flex;flex:none;padding:7px 12px;border-radius:9px;border:1px solid #c3cad5;cursor:pointer}
+.td-modal .td-choice input {position:absolute;opacity:0;inset:0;cursor:pointer}
+.td-choice label:has(input:checked){background:#427650;color:#fff}.td-choice label:has(input[value=no]:checked){background:#b8544e}.td-choice label:focus-within{outline:2px solid #567ab6}
+.td-modal .td-choice .pair{flex-wrap:wrap}.td-modal .td-choice input[type=radio]{width:100%;height:100%;margin:0}
+
+.td-sheet-row{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(100px,36%);align-items:center;gap:8px;border-bottom:1px solid #dfe3e8;padding:6px 0;overflow-wrap:anywhere}.td-modal .td-sheet-row input{width:16px;min-height:16px}
+
+.td-modal[data-role=ops]{width:min(620px,calc(100% - 24px));border-color:#9fb3cf}
+.td-modal[data-role=ops] header h3{font-size:20px}
+.td-modal[data-role=ops] header button{width:38px;height:38px;padding:0;border:1px solid #c3ccd8}
+.td-modal[data-role=ops] .fld>span{font-size:12.5px;letter-spacing:.04em;text-transform:uppercase;font-weight:800}
+.td-modal[data-role=ops] .fld>span i{font-style:normal;color:#b23a30}
+.td-modal[data-role=ops] textarea{min-height:70px;padding:8px}
+.td-modal .td-sheet-row{grid-template-columns:28px minmax(0,1fr) minmax(100px,200px);gap:10px;padding:8px 0;border-top:1px solid var(--line2,#c3ccd8);border-bottom:0}
+.td-modal .td-sheet-row select{min-width:0;height:36px;min-height:36px;font-size:13px;padding:0 8px}
+@media(max-width:520px){.td-modal .td-sheet-row{grid-template-columns:20px minmax(0,1fr)}.td-sheet-row select{grid-column:2}}
+.td-modal:is([data-role=designer],[data-role=design]) .hint{font-size:13px;line-height:1.45;font-weight:700;padding:9px 12px;background:#eef3fa;color:#1d4f9e}
+.td-modal[data-role=designer] footer [type=submit]{background:#d6e4fa;color:#0f2a4f;border-color:#9fbbe6}
+.td-modal[data-role=design] footer [type=submit]{background:#2f6bd0;color:white;border-color:#2f6bd0}
+.td-modal footer button[data-dismiss]{background:var(--surface,#fff);color:var(--ink,#15202e)}
+.td-modal header button[data-dismiss]{flex:none;width:36px;height:36px;padding:0}
+.td-modal[data-role=sales] .td-choice label:has(input:checked){background:var(--head);color:#fff}

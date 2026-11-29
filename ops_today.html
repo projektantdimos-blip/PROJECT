@@ -360,8 +360,8 @@ button[data-tip]{cursor:pointer}
 @media(max-width:900px){.my{grid-template-columns:44px minmax(0,1fr)}.my>div:nth-child(n+3){grid-column:2/-1;border-left:0!important}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.flow{grid-template-columns:1fr}.tk{grid-template-columns:80px minmax(0,1fr)}.tk>div:nth-child(3),.tk>div:nth-child(4){grid-column:1/-1;border-left:0!important;border-top:1px solid #e1e6ed}.tom{grid-template-columns:80px minmax(0,1fr)}.tom>div:nth-child(n+3){grid-column:1/-1;border-left:0!important}}
 @media(max-width:460px){.g4{grid-template-columns:minmax(0,1fr)}.top h1{font-size:24px}.row2{grid-template-columns:1fr}}
 #view{display:flex;flex-direction:column;gap:28px}.ops-dialog{position:fixed;top:8vh;z-index:10;max-height:80vh;overflow:auto;width:min(460px,90vw);border:1px solid var(--line);border-radius:15px;box-shadow:0 0 0 100vmax #172b4055;padding:22px}.ops-dialog form,.ops-dialog label{display:grid;gap:8px}.ops-dialog form{gap:13px}.ops-dialog input,.ops-dialog select{padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit;min-width:0}.controls{display:flex;justify-content:flex-end;gap:8px}.ops-dialog [role=alert]{color:#a43227;margin:0}.wrap{min-width:0}.tw2{overflow:auto}
-</style></head>
-<body>
+</style><link rel="stylesheet" href="today_ops_layout.css?v=20261129roles9"><script defer src="today_hints.js?v=20261129b"></script><link rel="stylesheet" href="today_dialog.css?v=20261129dialog7"><script src="today_dialog.js?v=20261129dialog7"></script></head>
+<body data-ops-today>
 <div class="wrap">
   <div class="top">
     <div><h1 id="h1">Сегодня</h1><div class="greet">Доброе утро, Полина. Сначала входящие и то, что держит людей, потом сроки.</div></div>
@@ -376,4 +376,4 @@ button[data-tip]{cursor:pointer}
 <div id="toast" class="toast" hidden></div>
 <div id="tipb" class="tipb" hidden></div>
 
-<script src="ops_today_view.js?v=3"></script><script src="ops_today.js?v=2"></script></body></html>
+<script src="ops_today_view.js?v=7"></script><script src="ops_today.js?v=20261129dialog7"></script></body></html>
