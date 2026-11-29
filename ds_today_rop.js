@@ -14,11 +14,58 @@
   var MON = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
   function headDate() { var d = new Date(); return WD[d.getDay()] + " " + d.getDate() + " " + MON[d.getMonth()]; }
 
+  function newTasks(uid, tasks) {
+    let saved=null;
+    const key="sales-day-seen-"+uid;
+    try {saved=JSON.parse(localStorage.getItem(key));} catch {}
+    const known=new Set(saved?.active||[]), pending=new Set(saved?.pending||[]);
+    const active=tasks.map(t=>t.id);
+    const ids=tasks.filter(t=>(saved?!known.has(t.id)||pending.has(t.id):t.ack_wait)).map(t=>t.id);
+    try {localStorage.setItem(key,JSON.stringify({active,pending:ids}));} catch {}
+    return ids;
+  }
+  function isTest(name) { return /^тест/i.test(String(name||"").trim()); }
+  function nextDate(day) {
+    const date=new Date(day+"T12:00:00Z");
+    date.setUTCDate(date.getUTCDate()+1);
+    return date.toISOString().slice(0,10);
+  }
+  async function availability(day, staff) {
+    const orders=await api("/load"), ends=new Map();
+    function add(id,start,end) {
+      if(id && start && end && end>=day && end>(ends.get(id)||""))ends.set(id,end);
+    }
+    orders.forEach(o=>{
+      const ready=o.stage==="Готов к проектированию",fix=o.stage==="Корректировка"&&o.fix_start;
+      add(o.executor_id,fix?o.fix_start:o.plan_start||(!ready&&o.start_date),fix?o.fix_end||o.fix_start:o.plan_end||(!ready&&o.due_date));
+      (o.parts||[]).filter(p=>!p.delivered).forEach(p=>add(p.executor_id,p.plan_start,p.plan_end));
+    });
+    const people=staff.filter(u=>u.position==="designer" && !isTest(u.name))
+      .map(u=>({id:u.id,name:u.name,day:ends.has(u.id)?nextDate(ends.get(u.id)):day}));
+    if(!people.length)return [];
+    const horizon=new Date(people.reduce((max,p)=>p.day>max?p.day:max,day)+"T12:00:00Z");
+    horizon.setUTCDate(horizon.getUTCDate()+90);
+    const to=horizon.toISOString().slice(0,10), calendar=await api("/load/days?from="+day+"&to="+to);
+    people.forEach(p=>{
+      while(p.day<=to && (calendar.off[p.id]?.[p.day] || calendar.vac.some(v=>v.user_id===p.id && v.start<=p.day && p.day<=v.end)))p.day=nextDate(p.day);
+      if(p.day>to)p.day="";
+    });
+    return people;
+  }
   function load() {
     var uid = C.me && C.me.id;
     S.loading = uid;
-    return api("/today/rop").then(function (d) { if (C.me && C.me.id === uid) { S.d = d; S.err = ""; S.at = Date.now(); } },
-      function (e) { if (C.me && C.me.id === uid) S.err = String(e && e.message || e); }).then(function () { if (S.loading === uid) S.loading = false; });
+    return Promise.all([api("/today/rop"),api("/tasks"),api("/today")]).then(async function ([d, active, day]) {
+      d.contacts=(d.contacts||[]).filter(u=>!isTest(u.name));
+      d.plan_changes=(d.plan_changes||[]).filter(x=>!isTest(x.user_name));
+      d.available=await availability(d.today,day.assignable||[]).catch(()=>null);
+      d.given=(day.given||[]).filter(t=>t.type==="task" && !isTest(t.assignee));
+      const details = new Map(d.tasks.map(t=>[t.id,t]));
+      d.tasks = active.filter(t=>!isTest(t.author)).filter(t=>t.assignee_id===uid || (!t.assignee_id && t.assignee_pos==="sales"))
+        .map(t=>({...t,...details.get(t.id),question:details.get(t.id)?.question || t.kind==="today_question"}))
+        .sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999") || a.id-b.id);
+       if (C.me && C.me.id === uid) { d.newIds=newTasks(uid,d.tasks); S.d = d; S.err = ""; S.at = Date.now(); } },
+      function (e) { if (C.me && C.me.id === uid){S.d=null; S.err=String(e && e.message || e);} }).then(function () { if (S.loading === uid) S.loading = false; });
   }
   function reload() { return load().then(function () { if (visible()) paint(); }); }
   function visible() { return C.me && C.me.id === S.uid && ["sales","owner"].includes(C.me.position) && S.el && document.body.contains(S.el); }
@@ -55,7 +102,7 @@
   }
 
   function secHead(color, dark, badgeCls, title, count, sub) {
-    return '<div class="tr-sec-h' + (dark ? " tr-h-dark" : "") + '" style="background:' + color + '"><h2>' + title + (count !== "" ? '<span class="tr-badge ' + (badgeCls || "") + '">' + count + "</span>" : "") + "</h2>" + (sub ? '<span class="tr-h-sub" style="color:' + (dark ? "#3d2a00" : "#fff") + '">' + sub + "</span>" : "") + "</div>";
+    return '<div class="sh" title="'+E(sub)+'"><span>'+E(title)+'</span><span class="cnt">'+E(count)+'</span><small class="why">'+E(sub)+'</small></div>';
   }
 
   /* ---------- плитки сводки: 4 цельных цветных блока ---------- */
@@ -75,55 +122,59 @@
     var calls = d.missed || [];
     var rows = calls.map(function (m) {
       var id = E(m.call_id);
-      return '<tr><td>Звонок</td><td>' + E(m.who) + '<br>' + E(m.phone) +
-        '</td><td>' + E(m.kp || "—") + '</td><td>—</td><td>Звонил ' + E(m.when) +
-        '</td><td><div class="tr-btns"><button class="btn ok sm" data-trmiss="' + id +
-        ':done">Перезвонил</button><button class="btn ghost sm" data-trmiss="' + id +
-        ':fail">Не дозвонился</button></div></td></tr>';
+        return ["Звонок",E(m.who)+"<br>"+E(m.phone),E(m.kp||"—"),"—","Звонил "+E(m.when),
+        '<button data-trmiss="'+id+':done">Перезвонил</button>'+(m.noanswer_at?'<span class="sb">Не дозвонился в '+localTime(m.noanswer_at)+'</span>':'<button data-trmiss="'+id+':fail">Не дозвонился</button>')];
     });
-    var headers = ["Тип", "Клиент", "Суть звонка", "Сумма", "Статус", "Что сделать"];
-    return '<div class="tr-sec">' + secHead("#374151", false, "", "Пропущенные звонки", calls.length, "перезвонить за 30 минут") +
-      (rows.length ? '<div class="today-project-scroll"><table class="today-project-table"><thead><tr>' +
-        headers.map(h => "<th>" + h + "</th>").join("") + '</tr></thead><tbody>' + rows.join("") +
-        '</tbody></table></div>' : '<div class="tr-hint">Пропущенных звонков нет.</div>') + '</div>';
+    return section("Пропущенные звонки",rows,"перезвонить за 30 минут",["Тип","Клиент","Суть звонка","Сумма","Статус","Что сделать"]);
   }
-
-  function salesTable(headers, rows, empty) {
-    const types={"Запрос":"request","Корректировка":"fix","КП":"project","Оплата":"payment"};
-    return '<div class="today-project-scroll"><table class="today-project-table"><thead><tr>' +
-      headers.map(h => '<th scope="col">' + h + '</th>').join("") +
-      '</tr></thead><tbody>' + rows.map(cells => '<tr>' +
-        cells.map((cell,i) => '<td>' + (i===0 && headers[0]==="Тип" && Object.hasOwn(types,cell)?'<span class="sales-type '+types[cell]+'">'+cell+'</span>':cell) + '</td>').join("") + '</tr>').join("") +
-      (rows.length?'':'<tr><td colspan="'+headers.length+'">'+E(empty)+'</td></tr>')+'</tbody></table></div>';
+  function section(title,rows,hint,headers) {
+    return '<section class="sec">'+secHead("",false,"",title,rows.length,hint)+salesTable(headers,rows)+'</section>';
+  }
+  function salesTable(headers, rows, empty = "Открытых задач нет.") {
+    if (!rows.length) return '<div class="emp">'+E(empty)+'</div>';
+    const q=headers.length===5;
+    const cells=(values,head)=>values.map((v,i)=>{
+      const attr=q&&i===2?' class="qspan"':!head&&i===values.length-1?' class="acts"':'';
+      const cls=["ty","cust",q?"qt":"xtt",q?"pl n":"money","pl n"][i];
+      return '<div'+attr+'>'+(!head&&i<values.length-1?'<span class="'+cls+'">'+v+'</span>':v)+'</div>';
+    }).join("");
+    return '<div class="tbl"><div class="tin"><div class="ih">'+cells(headers,true)+'</div>'+
+      rows.map(values=>'<div class="it">'+cells(values,false)+'</div>').join("")+'</div></div>';
   }
 
   function moneySec(d) {
     var legend = '<span class="tr-legend"><b class="l1">1</b>напоминание</span> · <span class="tr-legend"><b class="l2">2</b>фиксируем дату письменно</span> · <span class="tr-legend"><b class="l3">3</b>претензия от тебя по шаблону</span>';
-    return '<div class="tr-sec" style="border-color:#d9bc72">' + secHead("#ecd08f", true, "b-dark", "Деньги сегодня", d.money.length, "обещали оплату, ждём аванс, просрочка по договору · сверху больше денег и дольше ждём")
+    return '<div class="sec" style="border-color:#d9bc72">' + secHead("#ecd08f", true, "b-dark", "Деньги", d.money.length, "обещали оплату, ждём аванс, просрочка по договору · сверху больше денег и дольше ждём")
       + salesTable(["Тип", "Проект", "Ситуация", "Сумма", "Статус", "Что сделать"], d.money.map(function (m) {
         var project = '<a class="tr-name" href="#/commerce-payments/' + (m.kind === "post" ? "order/" : "") +
           E(m.id) + '">№' + E(m.number) + ' · ' + E(m.customer) + '</a>';
         var buttons = '<button class="btn primary sm" data-trpromise="' + m.ref + '" data-amount="' + Math.round(m.amount) + '">Позвонил</button>'
-          + (m.step >= 3 ? '<button class="btn ghost sm" data-tract="claim|' + m.ref + '">Отправил претензию</button>' : '<button class="btn ghost sm" data-tract="fix|' + m.ref + '">Зафиксировал письмом</button>')
-          + '<button class="btn ghost sm" data-tract="money_noanswer|' + m.ref + '">Не дозвонился</button>';
+          + (m.letter_at?'<span class="sb">Письмо отправлено в '+localTime(m.letter_at)+'</span>':'<button data-tract="'+(m.step>=3?'claim':'fix')+'|'+E(m.ref)+'">Письмо / претензия</button>');
         return ["Оплата", project, E(m.script), money(m.amount), E(m.status) + '<br>Шаг ' + E(m.step),
-          '<div class="tr-btns">' + buttons + '</div>'];
+          '<div class="acts">' + buttons + '</div>'];
       }), "На сегодня оплат нет.")
-      + (d.money.length ? '<div class="tr-sec-f"><span>' + legend + '</span><button class="btn ghost sm" data-trhelp="1"' + (d.help.used >= d.help.limit ? " disabled" : "") + '>Нужна помощь Дмитрия · в этом месяце: ' + d.help.used + " из " + d.help.limit + "</button></div>" : "")
+      + (d.money.length ? '<div class="foot"><span>' + legend + '</span><button class="btn ghost sm" data-trhelp="1"' + (d.help.used >= d.help.limit ? " disabled" : "") + '>Нужна помощь Дмитрия · в этом месяце: ' + d.help.used + " из " + d.help.limit + "</button></div>" : "")
       + "</div>";
   }
 
   function kpSec(d) {
-    return '<div class="tr-sec" style="border-color:#5b84c4">' + secHead("#5b84c4", false, "b-blue", "Звонки по КП", d.kp.length, "подобраны на сегодня: сумма × давность контакта · норма 10–15 в день")
-      + salesTable(["Тип", "КП", "Цель звонка", "Сумма", "Статус", "Что сделать"], d.kp.slice(0, d.calls.goal).map(function (k) {
+    return '<div class="sec" style="border-color:#5b84c4">' + secHead("#5b84c4", false, "b-blue", "Звонки по КП", d.kp.length, "подобраны на сегодня: сумма × давность контакта · норма 10–15 в день")
+      + salesTable(["Тип", "КП", "Цель звонка", "Сумма", "Статус", "Что сделать"], (S.allKp?d.kp:d.kp.slice(0,d.calls.goal)).map(function (k) {
         var project = '<a class="tr-name" href="#/commerce-kp/' + E(k.id) + '">КП №' + E(k.number) + ' · ' + E(k.customer) + '</a>';
-        var buttons = '<button class="btn primary sm" data-trkp="'+E(k.ref)+'">Позвонил</button>';
+        var buttons = '<button data-trkp="'+E(k.ref)+'">Позвонил</button>'+ (k.noanswer_at?'<span class="sb">Не дозвонился в '+localTime(k.noanswer_at)+'</span>':'<button data-tract="kp_noanswer|'+E(k.ref)+'">Не дозвонился</button>');
         return ["КП", project, E(k.goal), money(k.amount), [k.status, k.ctx].filter(Boolean).map(E).join(" · "),
-          '<div class="tr-btns">' + buttons + '</div>'];
+          '<div class="acts">' + buttons + '</div>'];
       }), "Звонков по КП на сегодня нет.")
-      + '<div class="tr-sec-f"><span>Ещё ' + Math.max(0, d.kp.length - d.calls.goal) + ' звонков добавятся из очереди «без даты» (' + d.kp_nodate + ' КП), когда закроешь эти. Цель — «без даты» = 0 к пятнице.</span></div></div>';
+      + (d.kp.length>d.calls.goal?'<div class="foot"><button class="lnk" data-trqueue>'+ (S.allKp?"Свернуть очередь":"Показать остальные КП · "+(d.kp.length-d.calls.goal))+'</button></div>':"")+'</div>';
   }
 
+  function localTime(ts) { return E(new Date(ts*1000).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})); }
+  function questionLabel(pos) {
+    const people=S.d.contacts.filter(u=>u.position===pos);
+    if(people.length===1 && pos==="ops" && /^Полина(?:\s|$)/i.test(people[0].name))return "Вопрос Полине";
+    if(people.length===1 && pos==="design" && /^Иван(?:\s|$)/i.test(people[0].name))return "Вопрос Ивану";
+    return pos==="ops"?"Вопрос операционному менеджеру":"Вопрос руководителю проектирования";
+  }
   function recipientField(pos) {
     const people=(S.d.contacts||[]).filter(u=>u.position===pos);
     if(people.length<2)return "";
@@ -151,45 +202,35 @@
     var fixes = quotes.map(x => ["Корректировка", "№" + E(x.number) + " · " + E(x.customer) + "<br>" + E(x.object || ""), E(x.remarks),
       "—", "Ждёт цену · круг " + E(x.n) + (x.created_by ? "<br>от " + E(x.created_by) : ""), '<button class="btn primary sm" data-trprice="' + E(x.id) + '">Назначить цену</button>' +
       '<button class="btn ghost sm" data-trfree="' + E(x.id) + '">это не платная</button>' +
-      '<button class="btn ghost sm" data-trask="ask_ops" data-ref="' + E(x.id) + '">Вопрос менеджеру</button>']);
+      '<button class="btn ghost sm" data-trask="ask_ops" data-ref="' + E(x.id) + '">'+questionLabel("ops")+'</button>']);
     var leads = requests.map(x => ["Запрос", E(x.customer), E(x.object), money(x.amount), x.due ? "КП до " + E(x.due) : E(x.status),
       '<button class="btn ok sm" data-trsent="' + E(x.id) + '">КП отправил</button>' +
-      '<button class="btn ghost sm" data-trask="ask_design" data-ref="' + E(x.id) + '">Уточнить срок</button>']);
-    if (section === 'fixes') return '<section class="tr-sec">' + secHead("#c4722e", false, "", "Платные корректировки: назначить цену", fixes.length,
+      '<button class="btn ghost sm" data-trask="ask_design" data-ref="' + E(x.id) + '">'+questionLabel("design")+': срок</button>']);
+    if (section === 'fixes') return '<section class="sec">' + secHead("#c4722e", false, "", "Платные корректировки: назначить цену", fixes.length,
       "решаете вы · работа начинается после оплаты") + salesTable(["Тип","Проект","Что за корректировка","Сумма","Статус","Что сделать"], fixes, "Корректировок нет.") + '</section>';
-    return '<section class="tr-sec">' + secHead("#2f6bd0", false, "", "Новые запросы без КП", leads.length, "КП — за 1 рабочий день") +
+    return '<section class="sec">' + secHead("#2f6bd0", false, "", "Новые запросы без КП", leads.length, "КП — за 1 рабочий день") +
       salesTable(["Тип","Клиент","Запрос","Сумма","Статус","Что сделать"], leads, "Новых запросов нет.") + '</section>';
   }
-  function tasksSec(d, index) {
-    var groups = [
-      ["Вопросы вам от коллег", "#6a5bb5", "норма ответа до 2 часов", []],
-      ["Выставить счета", "#3f8a5e", "После сдачи проекта", []],
-      ["Мои задачи на сегодня", "#8a99ae", "", []]
-    ];
-    (d.tasks || []).forEach(function (t) {
-      groups[t.question ? 0 : /^Выставить счёт на остаток:/.test(t.title) ? 1 : 2][3].push(t);
-    });
-    return groups.filter((g,i) => i === index && (g[3].length || i === 2)).map(function(g) {
-      var list = g[3];
-      return '<div class="tr-sec" data-task-group="' + index + '" style="border-color:' + g[1] + '">' + secHead(g[1], false, "", g[0], list.length, g[2])
-      + (list.length ? list.map(function (t) {
-        if(t.question)return '<div class="tr-row"><div class="tr-row-l"><b>'+E(t.author||"Коллега")+'</b><span>'+E(t.title)+'</span><small class="'+(t.reply_until && t.reply_until*1000<Date.now()?'bad':'')+'">'+E(t.note||"")+'</small></div><div class="tr-row-r"><button class="btn sm" data-trreply="'+t.id+'">Ответить</button><button class="btn ghost sm" data-trlater="'+t.id+'">отвечу до…</button></div></div>';
-        return '<div class="tr-row"><div class="tr-row-l"><span class="tr-name">' + (t.question ? '<a href="#/t/' + t.id + '">' + E(t.title) + ' · Ответить</a>' : E(t.title)) + '</span>' + (t.due ? '<span class="tr-status">к ' + E(t.due) + "</span>" : "") + '</div><div class="tr-row-r"><button class="btn ghost sm" data-trtdone="' + t.id + '">Готово</button></div></div>';
-      }).join("") : '<div class="tr-hint">На сегодня ничего. Добавь задачу кнопкой «+ Задача» сверху.</div>') + "</div>";
-    }).join("");
+  function taskSection(d,index) {
+    const rows=d.tasks.filter(t=>(t.question?0:/^Выставить сч[её]т на остаток/i.test(t.title)?1:2)===index);
+    if(index===0)return section("Вопросы вам от коллег",rows.map(t=>["Вопрос",E(t.author||"Коллега"),E(t.title),
+      E(t.note||"Ждёт ответа"),'<button data-trreply="'+t.id+'">Ответить</button>'+(t.reply_until>Date.now()/1000?'<span class="sb">Обещали до '+localTime(t.reply_until)+'</span>':'<button data-trlater="'+t.id+'">Отвечу до…</button>')]),
+      "норма ответа до 2 часов",["Тип","От кого","Вопрос","Статус","Что сделать"]);
+    if(index===1)return section("Выставить счета",rows.map(t=>["Счёт",E(t.order_number||"—"),E(t.title),"—",E(t.due||"—"),
+      '<button data-trinvoice="'+t.id+'"'+(t.invoice_kp?'':' disabled title="Нет однозначной связи со счётом КП"')+'>Выставил счёт</button><button data-trinvoiceask="'+t.id+'">'+questionLabel("ops")+'</button>']),"После сдачи проекта",["Тип","Проект","Что сдано","Сумма","Статус","Что сделать"]);
+    const mode=S.filter||"all", matches=(t,m)=>m==="all"||(m==="me")===(t.author_id===C.me.id);
+    return '<section class="sec xtb" data-task-group="2">'+secHead("",false,"","Мои задачи",rows.length,"от коллег и свои")+
+      '<div class="xtf">'+[["all","Все"],["col","От коллег"],["me","Свои"]].map(([m,label])=>'<button class="xtfb '+(m===mode?'on':'')+'" data-trfilter="'+m+'">'+label+' <span>'+rows.filter(t=>matches(t,m)).length+'</span></button>').join("")+
+      '</div><div class="tbl"><div class="ih xti">'+["Тип","Готово","Задача","От кого","Срок"].map(x=>'<div>'+x+'</div>').join("")+'</div>'+
+      rows.filter(t=>matches(t,mode)).map(t=>'<div class="it xti"><div><span class="ty xtty">Задача</span></div><div><button class="xcb" aria-label="Отметить выполненной" data-trtdone="'+t.id+'"></button></div><div><span class="xtt">'+E(t.title)+'</span></div><div>'+E(t.author_id===C.me.id?"поставил сам":t.author||"CRM")+'</div><div><span class="pl '+(t.due&&t.due<d.today?'r':'n')+'">'+E(t.due||"Без срока")+'</span></div></div>').join("")+
+      '</div><div class="foot"><button class="lnk xadd" data-trnewtask="1">+ Добавить задачу</button></div></section>';
   }
-
   function summarySec(d) {
-    var s = d.summary;
-    return '<div class="tr-sec" style="border-color:#4e9a6f">' + secHead("#4e9a6f", false, "", "Итог дня", "", "в 17:00 уходит в пятничный отчёт сам")
-      + '<div class="tr-sumrow">'
-      + '<div class="tr-sumit"><span>Звонков сделано</span><b>' + s.calls_done + " из " + d.calls.goal + "</b></div>"
-      + '<div class="tr-sumit"><span>Обещаний оплаты получено</span><b>' + s.promises_n + " · " + money(s.promises_sum) + "</b></div>"
-      + '<div class="tr-sumit"><span>Договорились по КП</span><b>' + s.kp_agreed + "</b></div>"
-      + '<div class="tr-sumit"><span>Отказов</span><b>' + s.kp_refused + "</b></div>"
-      + '<div class="tr-sumit"><span>Не дозвонился</span><b>' + s.no_answer + '</b></div></div></div>';
+    const s=d.summary;
+    return '<section class="sec">'+secHead("",false,"","Сводка вашего дня","","считается сама")+'<div class="sum2">'+
+      [["Звонков из плана "+d.calls.goal,s.calls_done],["Обещаний оплаты получено",s.promises_n],["Договорились по КП",s.kp_agreed],["Отказов",s.kp_refused],["Не дозвонился",s.no_answer]].map(([label,n])=>'<div><span>'+label+'</span><b>'+E(n)+'</b></div>').join("")+
+      '</div><div class="foot">Цифры уходят в пятничный отчёт из реестров КП и оплат.</div></section>';
   }
-
   function cfgHtml(d) {
     if (!d.is_owner) return "";
     var c = d.cfg;
@@ -200,30 +241,72 @@
       + '<button class="btn primary sm" data-trcfg="1">Сохранить</button></div></details>';
   }
 
+  const salesHints=[["button", "^Сегодня", "Ваш список дел на сегодня. Цифра — сколько строк ждут вашего действия."], ["button", "^Ответить$", "Написать ответ. Он сразу уйдёт тому, кто спросил, в его «Сегодня»."], ["button", "^отвечу до", "Не можете ответить сейчас — выберите, до скольки ответите, и напишите комментарий. Коллега увидит срок и не будет ждать вслепую."], ["button", "^карточка", "Открыть карточку проекта: ТЗ, файлы, история."], ["button", "^напомнить$", "Коллега не ответил дольше нормы — отправить напоминание. У него строка отметится «напомнили»."], ["button", "^понятно, убрать", "Ответ прочитан — убрать строку из списка."], ["button", "^вопрос Полине", "Спросить Полину: ТЗ, данные заказчика, ход проекта, сдача. Ответ придёт в «Вопросы от вас коллегам»."], ["button", "^вопрос Ивану", "Спросить Ивана: сроки, проектные решения, свободные даты. Ответ придёт в «Вопросы от вас коллегам»."], ["button", "^Все\\s*\\d", "Показать все задачи."], ["button", "^От коллег", "Задачи, которые вам поставили коллеги."], ["button", "^Свои", "Задачи, которые вы добавили себе сами."], ["button", "^\\+ Добавить задачу|^\\+ Моя задача", "Добавить себе задачу-напоминание. Её видите только вы."], ["button", "^✓?$", "Отметить задачу выполненной. Автор увидит это у себя."], [".ih>div,.th>div,.tr.th>div,.wh>div", "^Тип$", "Что это за строка: вопрос, проект, корректировка, звонок или задача."], [".ih>div,.th>div,.tr.th>div", "^От кого$", "Кто задал вопрос или поставил задачу."], [".ih>div,.th>div,.wh>div", "^Кому$", "Кому вы задали вопрос."], [".ih>div,.th>div", "^Вопрос$", "Текст вопроса."], [".ih>div,.th>div,.wh>div", "^Что спросили$", "Текст вашего вопроса."], [".ih>div,.th>div,.wh>div", "^Статус$", "Насколько срочно и почему."], [".ih>div,.th>div,.wh>div", "^Что сделать$|^Действие$", "Кнопки: что можно сделать с этой строкой."], [".ih>div,.th>div", "^Сколько ждёт$", "Сколько ждёт ответа. Норма — 2 часа."], [".ih>div,.th>div", "^Готово$", "Отметьте, когда задача сделана."], [".ih>div,.th>div", "^Задача$", "Что нужно сделать и кто поставил."], [".ih>div,.th>div", "^Срок$", "Когда сделать или срок по договору."], [".ih>div,.th>div", "^Проект$", "Номер проекта, заказчик и объект."], [".ty,.tyc", "^ВОПРОС ОТ ВАС$", "Вопрос, который вы задали коллеге. Ответ появится здесь."], [".ty,.tyc", "^ВОПРОС ВАМ$|^ВОПРОС$", "Вам задали вопрос — ответьте в течение 2 часов."], [".ty,.tyc", "^ПРОСЬБА$", "Просьба коллеге, например перенос срока."], [".ty,.tyc", "^ЗАДАЧА$", "Задача от коллеги или от себя."], [".ty,.tyc", "^ПРОЕКТ$", "Проект по договору."], ["button", "^Реестр КП", "Все КП: отправленные, на согласовании, принятые, отказы."], ["button", "^Реестр оплат", "Все счета и оплаты: кто должен и когда обещал заплатить."], ["button", "^Открыть занятость", "Посмотреть свободные даты проектировщиков и выбрать срок договора самому."], ["button", "^Понятно$", "Посмотрели изменения в «Занятости» — красная точка уйдёт."], ["button", "^Перезвонил", "Поговорили с клиентом — отметить итог и что дальше."], ["button", "^не дозвонился", "Не взяли трубку. Строка останется, перезвоните позже."], ["button", "^Назначить цену", "Назначить цену платной корректировки. Полина сообщит заказчику."], ["button", "^это не платная", "Корректировка бесплатная — напишите почему, она вернётся Полине и уйдёт Ивану."], ["button", "^Выставил счёт", "Счёт на остаток выставлен. Срок оплаты — 5 р.д. от подписания акта."], ["button", "^Позвонил", "Отметить звонок: дозвонились ли и что сказал клиент. Звонок засчитается в план."], ["button", "^письмо / претензия", "Клиент не платит — отметить, что отправили письмо с датой оплаты или претензию."], ["button", "^КП отправил", "КП отправлено — попадёт в «Реестр КП»."], ["button", "^вопрос Ивану: срок", "Спросить Ивана о сроке. Можно не спрашивать: свободные даты видны в «Занятости»."], ["button", "^\\+ Передать вопрос коллеге", "Задать вопрос Ивану или Полине. Ответ придёт сюда."], [".dcard b", "^План звонков", "Норма — 15 звонков в день по «Деньгам» и «Звонкам по КП». Считается сама, когда вы отмечаете итог."], [".dcard b", "^Иван$", "Иван — сроки проектирования и свободные даты отдела."], [".dcard b", "^Полина$", "Полина — ТЗ, ход проекта, корректировки, сдача."], [".dcard b", "^Занятость обновлена", "Иван обновил «Занятость». Здесь — свободные даты и что изменилось."], [".dcard b", "^Оля$|^Кристина$", "Ближайшая свободная дата старта у проектировщика."], [".ih>div,.th>div", "^Клиент$", "Кто звонил или кому звонить."], [".ih>div,.th>div", "^Суть звонка$", "О чём звонок."], [".ih>div,.th>div", "^Сумма$", "Сумма проекта или долга."], [".ih>div,.th>div", "^Что за корректировка$", "Что просит заказчик."], [".ih>div,.th>div", "^Что сдано$", "Какая работа сдана заказчику."], [".ih>div,.th>div", "^Ситуация$", "Сколько должен клиент и что обещал."], [".ih>div,.th>div", "^Запрос$", "Что хочет клиент."], [".ih>div,.th>div", "^КП$", "Номер КП и клиент."], [".ih>div,.th>div", "^Цель звонка$", "Что узнать у клиента."], [".ty,.tyc", "^ЗВОНОК$", "Пропущенный звонок клиента — перезвонить в течение 30 минут."], [".ty,.tyc", "^КОРРЕКТИРОВКА$", "Платная корректировка — назначьте цену."], [".ty,.tyc", "^СЧЁТ$", "Работа сдана — выставить счёт на остаток."], [".ty,.tyc", "^ОПЛАТА$", "Клиент должен оплатить — позвонить."], [".ty,.tyc", "^ЗАПРОС$", "Новый запрос — подготовить и отправить КП."], [".ty,.tyc", "^КП$", "Отправленное КП — позвонить и узнать решение."], [".sh", "^Сводка вашего дня", "Что вы сделали за день. Считается сама из ваших нажатий."]];
+  function outgoing(d) {
+    const tasks=d.given;
+    const rows=tasks.map(t=>'<div class="it"><div><span class="ty">От вас</span></div><div class="who">'+E(t.assignee)+'</div><div>'+E(t.title)+'</div><div>—</div><div><span class="pl '+(t.st==="done"?"g":"n")+'">'+E({done:"Выполнено",acc:"В работе",wait:"Ждёт подтверждения"}[t.st]||t.st)+'</span></div><div><a class="lnk" href="#/t/'+t.id+'">Открыть задачу</a></div></div>').join("");
+    return '<section class="sec wsec">'+secHead("",false,"","Вопросы от вас коллегам",tasks.length,"норма ответа коллеги до 2 часов")+
+      (rows?'<div class="tbl"><div class="tin">'+rows+'</div></div>':'<div class="emp">Открытых вопросов нет</div>')+
+      '<div class="foot"><button class="askcb" data-trgeneral>+ Передать вопрос коллеге</button></div></section>';
+  }
   function paint() {
     if (!visible()) return;
     var d = S.d;
     if (!d) { S.el.innerHTML = '<div class="ds dspage tr"><div class="err">' + E(S.err || "Нет данных") + ' <button class="btn ghost sm" data-trreload="1">Обновить</button></div></div>'; return; }
-    const changes=(d.plan_changes||[]).map(x=>'<p>№'+E(x.number)+' · '+E(x.detail)+' · '+E(x.user_name)+' · '+
-      E(new Date(x.ts*1000).toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit",timeZone:"Europe/Moscow"}))+'</p>').join("");
-    const people=(d.contacts||[]).map(u=>'<div class="today-person"><i>'+E(u.name.charAt(0))+'</i><b>'+E(u.name)+'</b><span>'+
-      (u.position==="ops"?"ТЗ, ход проекта, корректировки, сдача.":"Сроки проектирования и свободные даты отдела.")+
-      '</span><button class="btn ghost sm" data-trperson="'+u.id+'">Задать вопрос</button></div>').join("");
-    S.el.innerHTML = '<div class="ds dspage tr">'
-      + '<div class="tr-head"><div><h1 class="tr-h1">Сегодня, ' + headDate() + '</h1><div class="tr-sub">'  + '<b>'+E(C.me.name)+'</b> · руководитель отдела продаж<br>Здесь только то, что вам сегодня нужно сделать, самое срочное сверху.<div class="today-legend"><i></i>красная точка — новое</div>' + '</div></div>'
-      + '<div class="tr-headbtns"><button class="btn ghost sm" data-trtasks="1">Мои задачи · ' + (d.tasks || []).length + '</button><button class="btn primary sm" data-trnewtask="1">+ Задача</button></div></div>'
-      + '<nav class="tr-registry-tabs" aria-label="Коммерция"><a aria-current="page" href="#/today">Сегодня</a><a href="#/commerce-kp">Реестр КП →</a><a href="#/commerce-payments">Реестр оплат →</a></nav>'
-       + '<div class="today-daily"><div class="dcard"><div><b>План звонков: '+E(d.calls.goal)+' в день — «Деньги» и «Звонки по КП»</b><p>Сделано '+E(d.calls.done)+' из '+E(d.calls.goal)+'</p></div></div>'+ (people?'<div class="dcard today-people">'+people+'<button class="btn ghost sm" data-trgeneral>Передать вопрос коллеге</button></div>':'') +'<div class="dcard"><div><b>Занятость</b>'+(changes||'<p>Изменений плана пока нет.</p>')+'</div><a href="#/cal">Открыть занятость</a></div></div>'
-       + missedSec(d) + tasksSec(d,0) + commercialIntake(d,"fixes") + tasksSec(d,1) + moneySec(d) + commercialIntake(d,"requests") + kpSec(d) + tasksSec(d,2)
-      + summarySec(d) + tiles(d) + cfgHtml(d)
-      + "</div>";
+    const dark=document.documentElement.dataset.theme==="dark";
+    const people=(d.contacts||[]).map(u=>'<div class="wrow"><span><span class="av" style="background:var(--g1)">'+E(u.name.charAt(0))+'</span><b>'+E(u.name)+'</b> — '+(u.position==="ops"?"ТЗ, ход проекта, корректировки, сдача.":"Сроки проектирования и свободные даты отдела.")+'</span><button class="lnk qi" data-trperson="'+u.id+'">Задать вопрос</button></div>').join("");
+    const available=d.available?.map(p=>'<span><b>'+E(p.name)+'</b> — '+(p.day?'старт с '+E(p.day.slice(8)+"."+p.day.slice(5,7)):"нет даты в ближайшие 90 дней")+'</span>').join("") || '<span>Уточните даты в «Занятости».</span>';
+    const ackKey="sales-day-plan-"+C.me.id;
+    const revision=JSON.stringify([d.plan_changes,d.available]);
+    const acknowledged=localStorage.getItem(ackKey)===revision;
+    const changes=(d.plan_changes||[]).map(x=>'<span>№'+E(x.number)+' · '+E(x.detail)+' · '+E(x.user_name)+'</span>').join("");
+    S.el.innerHTML='<div class="sales-day'+(dark?' dark':'')+'"><div class="wrap sa"><header><h1>Сегодня, '+headDate()+'</h1><div class="hd3"><div class="hd3a"><b>'+E(C.me.name)+'</b> · руководитель отдела продаж</div><div class="hd3b">Здесь только то, что вам сегодня нужно сделать, самое срочное сверху.</div><div class="hd3c"><span class="lgd"><span class="dot"></span>красная точка — новое</span></div></div></header>'+
+      '<div class="toprow"><div class="tabs"><button class="on">Сегодня'+(d.newIds.length?'<span class="bc">'+d.newIds.length+'</span>':"")+'</button><button class="ext" data-trgo="commerce-kp">Реестр КП →</button><button class="ext" data-trgo="commerce-payments">Реестр оплат →</button></div><button class="thm" data-trtheme aria-pressed="'+dark+'">'+(dark?"Светлая тема":"Тёмная тема")+'</button></div>'+
+      '<div class="daily"><div class="dcard"><div class="tx"><b>План звонков: '+d.calls.goal+' в день — «Деньги» и «Звонки по КП»</b><span>Сделано '+d.calls.done+' из '+d.calls.goal+'. Каждый звонок записывается сам, когда вы отмечаете итог.</span></div></div><div class="dcard who2">'+people+'</div>'+
+      '<div class="dcard zan"><div class="zt"><div class="zh"><b>Занятость</b></div><div class="zg"><div><i>Свободные даты для новых договоров</i>'+available+'</div><div><i>Что изменилось с прошлого раза</i>'+(changes||'<span>Изменений плана пока нет.</span>')+'</div></div><div class="zr">Пунктир — план, его можно двигать. Сплошная — в работе, сдвиг только с причиной.</div></div><div class="za"><button class="b" data-trgo="cal">Открыть занятость</button>'+ (acknowledged?'<span class="sb">Просмотрено</span>':'<button class="b ghost" data-trplanack>Понятно</button>')+'</div></div></div>'+
+      '<div class="secs">'+[
+        missedSec(d),
+        taskSection(d,0),
+        outgoing(d),
+        commercialIntake(d,"fixes"),
+        taskSection(d,1),
+        moneySec(d),
+        commercialIntake(d,"requests"),
+        kpSec(d)
+      ].join("")+'</div>'+
+      '<div class="cols">'+taskSection(d,2)+summarySec(d)+'</div><details><summary>Показатели недели</summary>'+tiles(d)+'</details>'+cfgHtml(d)+'</div></div>';
+    for(const id of d.newIds){
+      const row=S.el.querySelector('[data-trtdone="'+id+'"],[data-trinvoice="'+id+'"],[data-trreply="'+id+'"]')?.closest(".it");
+      if(row){row.dataset.trnew=id;row.firstElementChild.insertAdjacentHTML("afterbegin",'<span class="dot" title="Новая задача" aria-label="Новая задача"></span>');}
+    }
+    for(const [selector,pattern,hint,child] of salesHints){
+      for(const el of S.el.querySelectorAll(selector)){
+        const label=(child&&el.querySelector(child)||el).textContent.trim();
+        if(!el.hasAttribute("title") && new RegExp(pattern,"i").test(label))el.title=hint;
+      }
+    }
+    S.el.querySelectorAll(".acts button").forEach(el=>{el.className=el===el.parentElement.firstElementChild?"b pri":"lnk";});
+
   }
 
   /* ---------- действия ---------- */
   document.addEventListener("click", function (e) {
     if (!S.el || !S.el.contains(e.target)) return;
+    const newRow=e.target.closest("[data-trnew]");
+    if(newRow && S.d){
+      const id=Number(newRow.dataset.trnew);
+      S.d.newIds=S.d.newIds.filter(n=>n!==id);
+      try {localStorage.setItem("sales-day-seen-"+S.uid,JSON.stringify({active:S.d.tasks.map(t=>t.id),pending:S.d.newIds}));} catch {}
+      delete newRow.dataset.trnew;newRow.querySelector(".dot")?.remove();
+      const badge=S.el.querySelector(".tabs .bc");if(badge){badge.textContent=S.d.newIds.length;if(!S.d.newIds.length)badge.remove();}
+    }
     var t = e.target.closest("button"); if (!t || t.disabled) return;
     var d = t.dataset;
+    if("trplanack" in d){localStorage.setItem("sales-day-plan-"+C.me.id,JSON.stringify([S.d.plan_changes,S.d.available]));paint();return;}
+    if("trqueue" in d){S.allKp=!S.allKp;paint();return;}
+    if(d.trgo){location.hash="/"+d.trgo;return;}
+    if("trtheme" in d){const mode=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=mode;localStorage.setItem("ds_theme",mode);paint();return;}
+    if(d.trfilter){S.filter=d.trfilter;paint();return;}
     if(d.trreply||d.trlater){
       const id=Number(d.trreply||d.trlater),later=!!d.trlater,task=S.d.tasks.find(x=>x.question&&x.id===id);
       if(task)todayQuestionDialog("sales",task,later,async v=>{await api("/tasks/"+id+(later?"/reply-promise":"/reply"),v);await reload();});
@@ -241,6 +324,19 @@
         fields:(person.position==="ops"?'<label>Тема *<select name="topic" required><option value="">— выберите —</option>'+["Ход проекта","Корректировка","Сдача и счёт","ТЗ","Другое"].map(t=>'<option>'+t+'</option>').join("")+'</select></label>':'')+
           '<label>Вопрос *<textarea name="text" required maxlength="500" placeholder="'+(person.position==="ops"?'Например: клиент спрашивает, когда будет проект':'Например: ближайшая дата старта для склада 1 200 м², СПС и СОУЭ?')+'"></textarea></label><div class="hint">Вопрос придёт выбранному сотруднику задачей в «Сегодня», норма ответа до 2 часов.</div>' ,
         submitLabel:"Отправить вопрос",onSubmit:async v=>{await api("/today/question",{to:person.id,...v});await reload();}});
+      return;
+    }
+    if(d.trinvoice) {
+      const task=S.d.tasks.find(t=>t.id===Number(d.trinvoice));
+      if(task?.invoice_kp)api("/commerce/registry/"+task.invoice_kp,{action:"invoice"}).then(reload,e=>toast(String(e)));
+      return;
+    }
+    if(d.trinvoiceask){
+      const task=S.d.tasks.find(t=>t.id===Number(d.trinvoiceask)), ops=S.d.contacts.filter(u=>u.position==="ops");
+      if(!task||!ops.length){toast("Нет операционного менеджера");return;}
+      todayDialog({role:"sales",title:questionLabel("ops"),subtitle:task.title,fields:recipientField("ops")+
+        '<label>Вопрос *<textarea name="text" required maxlength="500"></textarea></label>',submitLabel:"Отправить вопрос",
+        onSubmit:async v=>{await api("/today/question",{to:Number(v.to_ops||ops[0].id),oid:task.order_id,topic:"Сдача и счёт",text:v.text});await reload();}});
       return;
     }
     if (d.trask) {
@@ -304,7 +400,7 @@
       el.innerHTML = '<div class="ds dspage tr"><div class="head"><div><h1>Сегодня</h1><p>Войдите, чтобы увидеть свой день</p></div><button class="btn primary" data-trlogin="1">Войти по PIN</button></div></div>';
       return;
     }
-    if (S.uid !== C.me.id) { S.d = null; S.uid = C.me.id; S.dlg = null; S.refuse = null; }
+    if (S.uid !== C.me.id) { S.d = null; S.filter="all"; S.allKp=false; S.uid = C.me.id; S.dlg = null; S.refuse = null; }
     if (!S.d) el.innerHTML = '<div class="ds dspage tr"><div class="loading">Загружаю…</div></div>';
     else paint();
     if (S.loading === C.me.id) return;

@@ -63,7 +63,7 @@
   function find(key) { return items().filter(function (i) { return i.key === key; })[0]; }
   function realStaff(u) {
     var name = u.name.trim().replace(/\s+/g, " ").toLocaleLowerCase("ru");
-    return name !== "тест р. про. от" && name !== "тест проектировщик";
+    return !name.startsWith("тест");
   }
   function people() { return X().staff().filter(realStaff); }
   function mine(u, list) { return list.filter(function (i) { return i.ex && (i.ex === u.id || i.exName === u.name) && i.s && i.e; }); }
