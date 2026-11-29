@@ -1,5 +1,5 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Сегодня — Полина</title>
+<title>Сегодня — операционный менеджер</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
 :root{--bg:#e6ebf2;--card:#fff;--ink:#15202e;--ink2:#3a4657;--mute:#6b7686;--line:#c9d1dc;--line2:#9aa7b8;--zebra:#edf1f5;--blue:#5b84c4;--red:#c0564d;--font:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light}
@@ -360,11 +360,11 @@ button[data-tip]{cursor:pointer}
 @media(max-width:900px){.my{grid-template-columns:44px minmax(0,1fr)}.my>div:nth-child(n+3){grid-column:2/-1;border-left:0!important}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.flow{grid-template-columns:1fr}.tk{grid-template-columns:80px minmax(0,1fr)}.tk>div:nth-child(3),.tk>div:nth-child(4){grid-column:1/-1;border-left:0!important;border-top:1px solid #e1e6ed}.tom{grid-template-columns:80px minmax(0,1fr)}.tom>div:nth-child(n+3){grid-column:1/-1;border-left:0!important}}
 @media(max-width:460px){.g4{grid-template-columns:minmax(0,1fr)}.top h1{font-size:24px}.row2{grid-template-columns:1fr}}
 #view{display:flex;flex-direction:column;gap:28px}.ops-dialog{position:fixed;top:8vh;z-index:10;max-height:80vh;overflow:auto;width:min(460px,90vw);border:1px solid var(--line);border-radius:15px;box-shadow:0 0 0 100vmax #172b4055;padding:22px}.ops-dialog form,.ops-dialog label{display:grid;gap:8px}.ops-dialog form{gap:13px}.ops-dialog input,.ops-dialog select{padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit;min-width:0}.controls{display:flex;justify-content:flex-end;gap:8px}.ops-dialog [role=alert]{color:#a43227;margin:0}.wrap{min-width:0}.tw2{overflow:auto}
-</style><link rel="stylesheet" href="today_ops_layout.css?v=20261129roles9"><script defer src="today_hints.js?v=20261129b"></script><link rel="stylesheet" href="today_dialog.css?v=20261129dialog7"><script src="today_dialog.js?v=20261129dialog7"></script></head>
+</style><link rel="stylesheet" href="today_ops_layout.css?v=20261129roles9"><script defer src="today_hints.js?v=20261129b"></script><link rel="stylesheet" href="today_dialog.css?v=20261129dialogs8"><script src="today_dialog.js?v=20261129dialogs8"></script><style>.greet b{font-size:21px;font-weight:800}.today-legend{font-size:12px;font-weight:600;margin-top:5px}.today-legend i{display:inline-block;width:8px;height:8px;background:#d93636;border-radius:50%;margin-right:7px}</style></head>
 <body data-ops-today>
 <div class="wrap">
   <div class="top">
-    <div><h1 id="h1">Сегодня</h1><div class="greet">Доброе утро, Полина. Сначала входящие и то, что держит людей, потом сроки.</div></div>
+    <div><h1 id="h1">Сегодня</h1><div class="greet"><b id="person"></b> · операционный менеджер</div><div class="sub">Здесь только то, что вам сегодня нужно сделать, самое срочное сверху.</div><div class="today-legend"><i></i>красная точка — новое</div></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       
       <button type="button" class="b ghost" id="addmy">+ Моя задача</button><button type="button" class="b p" id="addq">+ Вопрос по ТЗ</button>
@@ -376,4 +376,4 @@ button[data-tip]{cursor:pointer}
 <div id="toast" class="toast" hidden></div>
 <div id="tipb" class="tipb" hidden></div>
 
-<script src="ops_today_view.js?v=7"></script><script src="ops_today.js?v=20261129dialog7"></script></body></html>
+<script src="ops_today_view.js?v=20261129dialogs8"></script><script src="ops_today.js?v=20261129dialogs8"></script></body></html>

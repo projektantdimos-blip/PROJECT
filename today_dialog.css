@@ -40,3 +40,21 @@
 .td-modal footer button[data-dismiss]{background:var(--surface,#fff);color:var(--ink,#15202e)}
 .td-modal header button[data-dismiss]{flex:none;width:36px;height:36px;padding:0}
 .td-modal[data-role=sales] .td-choice label:has(input:checked){background:var(--head);color:#fff}
+
+.td-modal{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.td-modal header p:empty,.td-modal .hint:empty{display:none}
+.td-modal label>span,.td-modal legend{font-size:13px;font-weight:800}
+.td-modal .required{font-style:normal;color:#a5281b}
+.td-modal footer{gap:10px}
+.td-modal .td-choice .pair{display:inline-flex;width:fit-content;max-width:100%;gap:0;border:1.5px solid #c3cad5;border-radius:9px;overflow:hidden}
+.td-modal .td-choice .pair label{border:0;border-radius:0;padding:7px 14px;font-size:13px;font-weight:800}
+.td-modal .td-choice .pair label+label{border-left:1px solid #c3cad5}
+.td-modal[data-role=sales] .hint{font-size:13px;font-weight:700;padding:9px 12px;background:var(--surface-2,#eef1f4);color:var(--ink,#3e4a59)}
+.td-modal select,.td-modal input,.td-modal textarea{font-weight:500}
+@media(max-width:520px){.td-modal .td-choice .pair{flex-direction:row}}
+
+.td-modal .td-choice label{white-space:normal}
+.td-modal .td-choice label span{line-height:1.3}
+.td-modal[data-role=sales] .td-choice .pair{display:inline-flex;flex-wrap:wrap}
+
+#today-app .tr-row small.bad,#today-app .today-project-table small.bad{display:block;color:var(--danger,#a5281b)}

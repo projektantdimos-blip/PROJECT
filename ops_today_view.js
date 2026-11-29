@@ -107,7 +107,7 @@ function dueW(d){
   var w=tod?'сегодня':late?(n===1?'вчера':n+' р.д. назад'):(n===1?'завтра':'через '+n+' р.д.');
   return '<span class="dw '+(late?'late':tod?'tod':'')+'" title="'+dmw(d)+'">'+w+'</span>';
 }
-function projH(t){var r=t.r||{};return '<div class="pjl"><span class="pj">№'+esc((tz(t.p)||{}).number||t.p)+'</span>'+(t.noDir?'':dirH(t))+'</div>'+(r.cu?'<span class="cul">'+esc(r.cu)+' · '+esc(r.ob)+', '+esc(r.wk)+'</span>':'');}
+function projH(t){var r=t.r||{};return '<div class="pjl"><span class="pj">№'+esc((tz(t.p)||{}).number||t.p)+'</span>'+(t.noDir?'':dirH(t))+'</div>'+(r.cu?'<span class="cul">'+esc(r.cu)+' · '+esc(r.ob)+', '+esc(r.wk)+'</span>':'')+(allQ(t.p).length?'<button type="button" class="qcnt" data-qs="'+esc(t.p)+'">Вопросы по ТЗ · '+allQ(t.p).length+'</button>':'');}
 function taskRow(t){
   if(t.done)return '<div class="tk dn">'+typeCell('d-'+t.dir,DIRN[t.dir])+'<div>'+projH(t)+'</div><div><span class="what">✓ '+esc(t.done.a)+'</span></div><div><span class="rs t-n">'+(t.done.s?'Дальше: '+esc(t.done.s):(t.done.a==='Отметила «Работа сдана»'?'Дальше: Александр выставит счёт':'Дальше: у проектировщиков'))+'</span></div><div>'+(t.done.d?dueW(t.done.d):'<span class="sb">—</span>')+'</div><div><span class="sb">в итоге дня</span></div></div>';
   var op=ED&&ED.key===t.key,rs=reason(t);
@@ -160,7 +160,7 @@ function renderToday(){
     '</div><div><button type="button" class="b sm pp" title="Написать ответ коллеге. Ответ уйдёт ему в CRM." data-qreply="' + esc(q.id) + '">Ответить</button>' +
     (!q.status ? '<button class="b sm ghost" data-qlater="'+esc(q.id)+'">отвечу до…</button>' : '') +
     (q.status !== "customer" ? '<button class="b sm pa" data-qcustomer="'+esc(q.id)+'" title="Нужно спросить заказчика. Человек увидит, что вопрос в работе, а у вас появится задача в «Мои задачи».">уточню у заказчика</button>' : '') +
-    (q.author_role !== "design" ? '<button class="b sm pi" data-qdesign="'+esc(q.id)+'" title="Вопрос про проектное решение или сроки отдела — его решает Иван. Вопрос уйдёт ему, автор это увидит.">это к Ивану</button>' : '') + '</div></div>').join("");
+    (q.author_role !== "design" ? '<button class="b sm pi" data-qdesign="'+esc(q.id)+'" title="Вопрос про проектное решение или сроки отдела — его решает руководитель проектного отдела. Вопрос уйдёт ему, автор это увидит.">Передать руководителю</button>' : '') + '</div></div>').join("");
   dqB += incoming.map(function(t) {
     var question = t.q;
     var html = '<div class="dq">' + typeCell("qin", "Вопрос вам") + '<div>' + esc(question.author || "Проектировщик") +

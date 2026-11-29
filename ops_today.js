@@ -17,6 +17,7 @@ function paint(d){
     else {delete MV[key];if(e.day===T0){DONE=DONE.filter(x=>x.key!==key);DONE.push({key,p:e.oid,dir,a:e.action,d:e.due,s:e.step});}}
   }
   $('h1').textContent='Сегодня, '+TODAY.toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'long'});
+  $('person').textContent=d.name||'';
   $('view').innerHTML=renderToday();
   document.querySelectorAll('.kpi').forEach(k=>k.title=KTIP[k.querySelector('.lb').textContent]||'');
   document.querySelectorAll('[data-tip]').forEach(k=>k.title=k.dataset.tip.replace(/<[^>]+>/g,''));
@@ -24,8 +25,8 @@ function paint(d){
 }
 function msg(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(msg.timer);msg.timer=setTimeout(()=>$('toast').hidden=true,5000);}
 async function load(){try{paint(preview||await api('/today/ops'));}catch(e){$('view').textContent='Не удалось загрузить окно: '+e.message;}}
-function field(name,label,type='text',options=[],value='',required=true){
-  const attrs=' name="'+name+'" '+(required?'required':'');
+function field(name,label,type='text',options=[],value='',required=true,placeholder=''){
+  const attrs=' name="'+name+'" placeholder="'+esc(placeholder)+'" '+(required?'required':'');
   const input=options.length?'<select'+attrs+'>'+options.map(o=>{const [v,t]=Array.isArray(o)?o:[o,o];return '<option value="'+esc(v)+'">'+esc(t)+'</option>';}).join('')+'</select>':
     type==='textarea'?'<textarea'+attrs+'>'+esc(value)+'</textarea>':'<input'+attrs+' type="'+type+'" value="'+esc(value)+'">';
   return '<label class="fld"><span>'+esc(label).replace(/ \*$/,' <i>*</i>')+'</span>'+input+'</label>';
@@ -51,16 +52,21 @@ document.addEventListener('click',async e=>{
      '<div class="hint">'+esc(q.author)+' увидит срок и комментарий.</div>',v=>change({action:"question_later",id:q.id,...v}),"Сообщить срок",q.title);
  }
  if(a.qcustomer)await change({action:'question_customer',id:+a.qcustomer});
- if(a.qdesign)await change({action:'question_design',id:+a.qdesign});
- if(a.qreply)dialog('Ответ коллеге',field('text','Ваш ответ *','textarea'),async v=>{
+ if(a.qdesign){
+   const leads=data.people.filter(u=>u.position==="design");
+   if(leads.length===1)await change({action:"question_design",id:+a.qdesign,to:leads[0].id});
+   else if(leads.length)dialog("Передать вопрос",field("to","Руководитель проектного отдела *","",[["","— выберите —"],...leads.map(u=>[u.id,u.name])]),v=>change({action:"question_design",id:+a.qdesign,to:Number(v.to)}),"Передать");
+   else msg("Нет активных руководителей проектного отдела");
+ }
+ if(a.qreply)dialog('Ответ · '+(data.inbox.find(x=>x.id===Number(a.qreply))?.author||'коллега'),field('text','Ваш ответ *','textarea',[],'',true,'Например: заказчик просит ППКП в помещении охраны, 1 этаж'),async v=>{
    if(preview){msg('Предпросмотр на снимке CRM. Запись отключена.');return;}
    await api('/tasks/'+Number(a.qreply)+'/reply',{text:v.text});await load();
  },'Отправить ответ',(data.inbox.find(x=>x.id===Number(a.qreply))||{}).title);
  if(a.myf){MYF=a.myf;paint(data);return;}
  if(a.goto){parent.location.hash='#/tz-registry';return;}
- if(b.id==='addmy'||b.id==='addmy2')dialog('Новая задача',field('title','Что сделать *')+'<div class="pair">'+field('due','Срок','date',[],T0)+field('requested_by','Кто поставил','',['сама','Дмитрий','Яна','Александр','Иван'])+'</div>',v=>change({action:'mine',...v}),'Добавить','Попадёт в блок «Мои задачи». Если задачу поставил коллега, выберите кто.');
+ if(b.id==='addmy'||b.id==='addmy2')dialog('Новая задача',field('title','Что сделать *','text',[],'',true,'Например: обновить реестр ТЗ')+'<div class="pair">'+field('due','Срок','date',[],T0)+field('requested_by','Кто поставил','',["сама",...new Set(data.people.map(u=>u.name))])+'</div>',v=>change({action:'mine',...v}),'Добавить','Попадёт в блок «Мои задачи». Если задачу поставил коллега, выберите кто.');
  if(a.my){const t=MY.find(x=>x.id===+a.my);await change({action:'toggle',id:t.id,done:!t.ok});}
- if(b.id==='addfw')dialog('Передать вопрос коллеге','<div class="pair">'+field('source','Откуда','',['WhatsApp','Telegram','почта','другое'])+field('to','Кому','',people())+'</div>'+field('customer','Заказчик и проект','text',[],'',false)+field('text','Вопрос *','textarea'),v=>change({action:'forward',...v}),'Передать','Вопрос появится у коллеги в «Сегодня» со сроком ответа до 2 часов, а у вас — в «Вопросы, переданные коллегам».');
+ if(b.id==='addfw')dialog('Передать вопрос коллеге','<div class="pair">'+field('source','Откуда','',['WhatsApp','Telegram','почта','другое'])+field('to','Кому','',people())+'</div>'+field('customer','Заказчик и проект','text',[],'',false,'Например: ИП Гордиенко, №368')+field('text','Вопрос *','textarea',[],'',true,'Вставьте текст сообщения или напишите суть одной строкой'),v=>change({action:'forward',...v}),'Передать','Вопрос появится у коллеги в «Сегодня» со сроком ответа до 2 часов, а у вас — в «Вопросы, переданные коллегам».');
  if(a.frem||a.fclose)await change({action:a.frem?'remind':'close',id:+(a.frem||a.fclose)});
  if(a.incundo)await change({action:'undo_call',call_id:a.incundo});
  if(a.inc){
@@ -82,10 +88,21 @@ document.addEventListener('click',async e=>{
        setup(form){const hint=form.querySelector('[data-forward-hint]');
          function update(){const target=data.people.find(x=>String(x.id)===form.elements.result.value);hint.hidden=!target;
            hint.textContent=target?'Вопрос появится в «Сегодня» у '+target.name+'. Срок ответа — до 2 часов.':'';}
-         if(what==='toSasha'){const sales=data.people.find(p=>p.position==='sales');if(sales)form.elements.result.value=String(sales.id);}
+         if(what==='toSasha'){const sales=data.people.filter(p=>p.position==='sales');if(sales.length===1)form.elements.result.value=String(sales[0].id);}
          form.onchange=update;update();},
        submitLabel:'Сохранить',onSubmit:v=>save({text:v.text,to:v.result==='self'?null:Number(v.result)})});
    }
+ }
+ if(a.qs){
+   const project=tz(+a.qs);if(!project)return;
+   todayDialog({role:"ops",title:"Вопросы по ТЗ · №"+project.number,subtitle:[project.cu,project.wk].filter(Boolean).join(" · "),
+     fields:allQ(project.p).map(q=>'<div class="fl"><b>'+esc(q.kind)+' · '+esc(q.item)+'</b><p>'+esc(q.text)+'</p><small>'+esc([q.date,q.why,q.lost?q.lost+" р.д.":""].filter(Boolean).join(" · "))+'</small><div>'+
+       (q.open?'<button type="button" data-closequestion="'+q.id+'">Закрыть: ответ дан</button>':esc(q.how||"Закрыт"))+'</div></div>').join(""),
+     dismissLabel:"Готово",submitLabel:"+ Добавить",
+     setup(form){form.onclick=async e=>{const id=e.target.dataset.closequestion;if(!id)return;if(preview){msg("Предпросмотр на тестовых данных");return;}
+       try{await api("/tz-registry/"+project.p,{action:"close",question_id:Number(id)});await load();form.closest("dialog").close();}
+       catch(error){form.querySelector("[role=alert]").textContent=error.message;}};},
+     onSubmit(){document.getElementById("addq").click();const select=document.querySelector("dialog:last-of-type select[name=oid]");if(select)select.value=String(project.p);}});
  }
  if(b.id==='addq'){
    if(!TZ.length){msg('В реестре нет доступных проектов');return;}
@@ -128,8 +145,8 @@ document.addEventListener('click',async e=>{
      const project=TZ.find(r=>r.p===t.p);
      todayDialog({role:"ops",title:"ТЗ готово · №"+project.number,subtitle:[project.cu,project.wk,"на сборе "+daysOf(project)+" р.д."].filter(Boolean).join(" · "),
        fields:'<div class="pair">'+field('form','Форма ТЗ получена *','date',[],project.form||'')+field('handed_on','Передано','date',[],T0)+'</div>'+
-         '<div class="hint">После сохранения задача уйдёт в «Занятость», в строку «Распределить». Иван назначит проектировщика — у того в «Сегодня» появится задача «Проверить ТЗ» (не позднее чем за 2 р.д. до старта).</div>'+
-         field('comment','Комментарий','textarea',[],'',false)+checks,submitLabel:"ТЗ готово",
+         '<div class="hint">После сохранения задача уйдёт в «Занятость», в строку «Распределить». Руководитель проектного отдела назначит проектировщика — у исполнителя в «Сегодня» появится задача «Проверить ТЗ» (не позднее чем за 2 р.д. до старта).</div>'+
+         field('comment','Комментарий','textarea',[],'',false,'Например: жду ответа заказчика, он обещал перезвонить до обеда')+checks,submitLabel:"ТЗ готово",
        setup(form){form.elements.form.max=T0;form.elements.handed_on.max=T0;form.elements.comment.placeholder="Необязательно";form.elements.comment.maxLength=300;
          form.elements.form.onchange=()=>{form.elements.handed_on.min=form.elements.form.value;};},
        onSubmit:async v=>{await change({...payload,...v,confirm:checklist.map(i=>i.idx)});ED=null;paint(data);}});
