@@ -142,8 +142,8 @@
   };
 
   /* ---------- опрос состояния, срочные и уведомления ---------- */
-  var timer = null, shownUrgent = {};
-  function startPolling() { stopPolling(); C.refresh(); timer = setInterval(C.refresh, 15000); }
+  var timer = null, shownUrgent = {}, refreshInFlight = null;
+  function startPolling() { stopPolling(); C.refresh(); timer = setInterval(function () { if (!document.hidden) C.refresh(); }, 15000); }
   function stopPolling() { if (timer) { clearInterval(timer); timer = null; } }
   /* яркое всплывающее уведомление сверху экрана + мигание вкладки; не требует разрешений браузера */
   var alertShown = {}, flashT = null;
@@ -170,7 +170,8 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden && flashT) { clearInterval(flashT); flashT = null; document.title = document.title.replace(/^🔔 .*$/, "Проекты DS — CRM"); } });
   C.refresh = function () {
     if (!C.loggedIn()) return Promise.resolve();
-    return C.call("/sync").then(function (s) {
+    if (refreshInFlight) return refreshInFlight;
+    refreshInFlight = C.call("/sync").then(function (s) {
       var prev = C.sync; C.sync = s; paintBadges();
       if (prev) {
         var dn = (s.notif_unread || 0) - (prev.notif_unread || 0);
@@ -180,7 +181,8 @@
       if (prev && window.DSSound && (s.notif_unread || 0) > (prev.notif_unread || 0)) DSSound.play();
       (s.urgent || []).slice(0, 3).forEach(function (m) { if (!shownUrgent[m.id]) { shownUrgent[m.id] = 1; if (prev || Date.now() / 1000 - m.ts < 86400) urgentBanner(m); } });   // после входа — свежие неподтверждённые срочные тоже всплывают
       emit("sync", s);
-    }).catch(function () {});
+    }).catch(function () {}).finally(function () { refreshInFlight = null; });
+    return refreshInFlight;
   };
   document.addEventListener("visibilitychange", function () { if (!document.hidden) C.refresh(); });
 

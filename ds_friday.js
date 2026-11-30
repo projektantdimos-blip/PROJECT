@@ -11,7 +11,21 @@
     a.download = name; document.body.appendChild(a); a.click(); a.remove();
   }
   function rpLeads(p) { return p === "owner" || p === "sales" || p === "ops" || p === "design"; }      /* руководители видят отчёты всех отделов (17.11, п.10) */
-  var reportRequest = 0;
+  var reportRequest = 0, modulePromises = {};
+  function loadFridayModule(kind) {
+    var globalName = kind === "ops" ? "DSOpsFriday" : kind === "design" ? "DSDesignFriday" : "DSSalesReport";
+    if (window[globalName]) return Promise.resolve();
+    if (modulePromises[kind]) return modulePromises[kind];
+    var file = kind === "ops" ? "ds_ops_friday.js?v=20261128vis1" : kind === "design" ? "ds_design_friday.js?v=20261127e" : "report_sales.js?v=20261130evening";
+    modulePromises[kind] = new Promise(function (resolve, reject) {
+      var script = document.createElement("script");
+      script.src = file;
+      script.onload = function () { window[globalName] ? resolve() : reject(new Error("Модуль отчёта не инициализирован")); };
+      script.onerror = function () { delete modulePromises[kind]; reject(new Error("Не удалось загрузить модуль отчёта")); };
+      document.head.appendChild(script);
+    });
+    return modulePromises[kind];
+  }
   function reportStart(kind) {
     if (kind !== "sales") return isoDay(monday());
     var parts = new Intl.DateTimeFormat("en-CA", {timeZone:"Europe/Moscow", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", hourCycle:"h23"}).formatToParts(new Date());
@@ -28,8 +42,11 @@
     var ops = kind === "ops", design = kind === "design", key = ops ? "ops2" : design ? "design2" : "data";
     var route = ops ? "/reports/ops2/friday" : design ? "/reports/design2/friday" : "/reports/" + kind;
     function isCurrent() { return request === reportRequest && S.rp === state && state.kind === kind && state.start === start; }
-    return api(route + "?start=" + start).then(function (report) {
-      if (isCurrent()) { state[key] = report; S.err = ""; }
+    return loadFridayModule(kind).then(function () {
+      if (!isCurrent()) return null;
+      return api(route + "?start=" + start);
+    }).then(function (report) {
+      if (report && isCurrent()) { state[key] = report; S.err = ""; }
     }, function (e) {
       if (isCurrent()) { state[key] = null; S.err = String(e); }
     });
