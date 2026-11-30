@@ -544,14 +544,6 @@ function lazyScript(key, src){
   return lazyModules[key];
 }
 function lazyError(e){ console.error(e); if (window.DS && DS._ctx && DS._ctx.toast) DS._ctx.toast(String(e && e.message || e)); }
-function lazyWhen(check, done){
-  var started = Date.now();
-  (function wait(){
-    if (check()) return done();
-    if (Date.now() - started < 10000) return setTimeout(wait, 50);
-    lazyError(new Error("Модуль не дождался зависимости"));
-  })();
-}
 function globalRouter(){
   if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + "#/today");      // приложение открывается на «Сегодня»
   if (location.hash.indexOf("#/dash") === 0) { location.hash = "#/"; return; }       // старые ссылки на «Обзор» ведут в «Задачи»
@@ -640,8 +632,8 @@ function globalRouter(){
   if (sec === "scripts" && window.DS) DS.mount("scripts", document.getElementById("scripts-app"));
   if (sec === "price" && window.DS) DS.mount("price", document.getElementById("price-app"));
   if (sec === "team" || sec === "log" || sec === "me") lazyScript("team", "min/team.min.js?v=20261130min1").then(function(){ if (sectionForHash(location.hash) === sec && window.MPBT && MPBT.render) MPBT.render(sec); }).catch(lazyError);
-  if (sec === "chat" || sec === "mail") Promise.all([lazyScript("chat", "min/chat.min.js?v=20261130min1"), lazyScript("chatpanel", "chatpanel.js?v=20261128n")]).then(function(){
-    lazyWhen(function(){ return window.DSCalls && typeof DSCalls.dialerBtn === "function"; }, function(){ if (sectionForHash(location.hash) === sec && window.__subRouters && __subRouters.chat) __subRouters.chat(); });
+  if (sec === "chat" || sec === "mail") Promise.all([lazyScript("chat", "min/chat.min.js?v=20261130chat2"), lazyScript("chatpanel", "chatpanel.js?v=20261128n")]).then(function(){
+    if (sectionForHash(location.hash) === sec && window.__subRouters && __subRouters.chat) __subRouters.chat();
   }).catch(lazyError);
   if (sec === "kpreg") { if (window.DS) DS.mount("kp", document.getElementById("kpreg-app")); }
   else if (sec === "tasks") { tasksRouter(); }
