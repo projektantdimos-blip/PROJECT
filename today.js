@@ -132,12 +132,22 @@
   }
   function dot(c) { return '<span class="td-dot ' + c + '"></span>'; }
   function tag(t, c) { return '<span class="td-tag ' + (c || "") + '">' + E(t) + "</span>"; }
+  function employeeLabel(name){
+    if(!name)return "—";
+    const colors={иван:"#2f8f5b",кристина:"#8a5cd6",оля:"#e07b16",ольга:"#e07b16",полина:"#c0567a",александр:"#3b6596"};
+    const first=name.toLowerCase().split(/\s+/).find(k=>Object.hasOwn(colors,k));
+    return '<span class="project-person"><span class="today-avatar" style="background:'+(colors[first]||"#55657a")+'">'+E(name[0])+'</span>'+E(name)+'</span>';
+  }
   function panel(id, title, n, body, cls, foot) {
     var tzTip = id === "tz-own" ? "ТЗ проектов, которые вы будете проектировать сами. Проверьте не позднее чем за 2 р.д. до старта." :
       id === "tz-team" ? "ТЗ проверяет тот, кто будет проектировать, не позднее чем за 2 р.д. до старта. После проверки проектировщик сам берёт проект в работу — вас не ждёт. Ваше действие нужно, только если проверка опаздывает: напомните." : "";
+    const role=["design","designer"].includes(C.me.position);
+    const headerFoot=role && ["tz-own","tz-team","role-questions","out-questions"].includes(id);
+    const notes={conf:"норма 1 р.д. после сдачи на проверку",shifts:"решите сегодня",ready:"норма 1 р.д.","myp-В работе":"отмечайте разделы сразу, как готовы","myp-Начать работу":"берёте в работу сами в день старта","myp-Вернули на доработку":"исправить к новому сроку","myp-Ждут проверки":"только посмотреть: проверка работы","myp-На паузе":"ждём заказчика"};
+    const note=role && (headerFoot?foot:notes[id]);
     var shut = S.open[id] === false || (S.open[id] == null && S.tab === 0 && /^(week|later|nodate)$/.test(id));
     return '<section class="panel td-p ' + (cls || "") + (shut ? " shut" : "") + '"><button class="td-ph" data-tdfold="' + id + '"' + (tzTip ? ' title="' + E(tzTip) + '"' : "") + '><h3>' + title + "</h3>"
-      + (n !== "" && n != null ? '<span class="td-n">' + n + "</span>" : "") + '<span class="td-chev">▾</span></button><div class="td-pb">' + body + (foot ? '<div class="td-foot">' + foot + "</div>" : "") + "</div></section>";
+      + (n !== "" && n != null ? '<span class="td-n">' + n + "</span>" : "") + (note?'<small class="project-norm">'+E(note)+'</small>':"") + '<span class="td-chev">▾</span></button><div class="td-pb">' + body + (foot && !headerFoot ? '<div class="td-foot">' + foot + "</div>" : "") + "</div></section>";
   }
   function openBtn(t) {
     if (t.order_id) return btn("Открыть", 'data-tdorder="' + t.order_id + '"');
@@ -303,9 +313,9 @@
     return '<div class="today-project-scroll"><table class="today-project-table"><thead>'+line(headers,"th")+
       '</thead><tbody>'+rows.map(cells=>line(cells,"td")).join("")+'</tbody></table></div>';
   }
-  function myProjects(d) {
+  function myProjects(d, afterReturns) {
     var list = (d.blocks || {}).my_projects;
-    if (!list || !list.length) return "";
+    if (!list || !list.length) return afterReturns || "";
     var groups = new Map();
     list.forEach(function(p) {
       var canStart=p.stage==="В проектировании" && p.executor_id===C.me.id && !p.started && p.plan_start && p.plan_start<=d.date;
@@ -315,7 +325,9 @@
     });
     var order = ["Вернули на доработку", "Проверить ТЗ", "Начать работу", "В работе", "Ждут проверки", "На паузе"];
     var titles = order.filter(title => groups.has(title)).concat(Array.from(groups.keys()).filter(title => !order.includes(title)));
+    if(afterReturns)titles.splice(titles[0]==="Вернули на доработку"?1:0,0,"tz-checks");
     return titles.map(function(title) {
+      if(title==="tz-checks")return afterReturns;
       var projects = groups.get(title);
       var rows=projects.map(function(p) {
         var sections = (p.parts || []).map(function(x) {
@@ -454,7 +466,7 @@
     }
     // Д4: распределённым — пометка «распределено ДД.ММ — переведите» и «→ В проектирование»; плановое начало прошло — красным (правило ready_thu, Г-11)
     var canStart = d.pos === "design" || d.pos === "owner", anyAs = false;
-    if (b.ready && b.ready.length) h += panel("ready", "Готово к проектированию", b.ready.length, cap("ready", b.ready.map(function (o) {
+    if (b.ready && b.ready.length) h += panel("ready", d.pos==="design"?"Распределить в «Занятости»":"Готово к проектированию", b.ready.length, cap("ready", b.ready.map(function (o) {
       var as = !!o.executor_id, late = as && o.plan_start && left(o.plan_start) < 0;
       if (as) anyAs = true;
       return row(dot(late ? "bad" : as ? "ok" : "warn"), "№" + E(o.number) + " · " + E(o.object || "") + (o.urgent ? tag("срочно", "bad") : "") + (as ? tag("распределено" + (o.assigned ? " " + dm(o.assigned) : "") + " — переведите", "warn") : ""),
@@ -494,6 +506,57 @@
       + '<div class="td-pv" data-tdpv="1"></div>' + (S.opts ? opts : "");
   }
 
+  const surveyLabels={mood:"Как вы себя чувствуете на этой неделе?",load:"Нагрузка",feel:"Самочувствие",time:"Что отнимало больше всего времени?",vent:"Окно, чтобы просто выговориться"};
+  const surveyHints={mood:"1 — очень плохо, 10 — отлично",load:"нам важно знать, чтобы вовремя помочь",feel:"можно несколько",time:"можно несколько",vent:"необязательно"};
+  function surveyForm(survey){
+    if(!survey)return "";
+    if(survey.sent)return '<div class="dcard">✓ Самочувствие за неделю отправлено</div>';
+    const fields=Object.entries(surveyLabels).map(([key,label])=>{
+      const group=key==="vent"?'<span class="fdesc">Сюда же можно написать предложения: что изменить в работе.</span><textarea maxlength="4000" placeholder="Можно с юмором и эмоциями. Здесь можно всё."></textarea>':
+        '<div class="opt2 '+(key==="mood"?"sc":key==="load"?"seg2":"")+'">'+survey.options[key].map(v=>'<button type="button" data-wb-choice aria-pressed="false">'+E(v)+'</button>').join("")+'</div>';
+      return '<div class="fq f-'+key+'" data-field="'+key+'"><b>'+label+(key==="vent"?"":" <i>*</i>")+' <small>('+surveyHints[key]+')</small></b>'+group+'</div>';
+    }).join("");
+    return '<section class="wb-survey" data-week="'+E(survey.week)+'" data-author="'+E(C.me.id)+'"><details open><summary>Пятница, '+dm(survey.week)+' · как прошла неделя</summary><form class="frip"><div class="frb"><div class="fwho">Ваши ответы видите только вы, Дмитрий и Яна.</div><div class="fgrid">'+fields+'</div><div class="frf"><span role="alert"></span><button class="b fpri" type="submit">Отправить</button></div></div></form></details></section>';
+  }
+  T.wellbeingLink=function(){
+    const u=C.me;
+    if(!u||(u.position!=="designer"&&!(u.position==="owner"&&["яна","дмитрий","яна ковалева","яна ковалёва","дмитрий шубинов"].includes(u.name.trim().toLowerCase()))))return "";
+    return '<button class="btn sm" type="button" data-wb-history>Самочувствие за неделю</button>';
+  };
+  document.addEventListener("click",async e=>{
+    const choice=e.target.closest("[data-wb-choice]");
+    if(choice){
+      const group=choice.closest("[data-field]"), multi=["feel","time"].includes(group.dataset.field);
+      const selected=choice.getAttribute("aria-pressed")==="true";
+      if(!multi)for(const b of group.querySelectorAll("button")){b.classList.remove("on");b.setAttribute("aria-pressed","false");}
+      choice.classList.toggle("on",!multi||!selected);choice.setAttribute("aria-pressed",String(!multi||!selected));
+      group.classList.remove("miss");return;
+    }
+    const link=e.target.closest("[data-wb-history]");if(!link)return;
+    const uid=C.me?.id;link.disabled=true;
+    try{
+      const rows=await api("/today/wellbeing");if(C.me?.id!==uid||!link.isConnected)return;
+      const dialog=document.createElement("dialog");dialog.className="wb-history";
+      dialog.innerHTML='<h3>Самочувствие за неделю</h3>'+(rows.length?rows.map(r=>'<details><summary>'+E(r.name)+' · '+E(r.week)+'</summary>'+Object.entries(surveyLabels).map(([k,l])=>'<p><b>'+l+'</b><br>'+E([r.answers[k]].flat().join(", ")||"—")+'</p>').join("")+'</details>').join(""):'<p>Отправленных ответов пока нет.</p>')+'<button type="button">Закрыть</button>';
+      link.parentElement.append(dialog);dialog.onclose=()=>dialog.remove();dialog.querySelector("button").onclick=()=>dialog.close();dialog.showModal();
+    }catch(err){toast(String(err));}finally{link.disabled=false;}
+  });
+  document.addEventListener("submit",async e=>{
+    const section=e.target.closest(".wb-survey");if(!section)return;e.preventDefault();
+    const uid=C.me?.id;if(String(uid)!==section.dataset.author)return;
+    const submit=e.target.querySelector("[type=submit]"),err=e.target.querySelector("[role=alert]");
+    if(submit.disabled)return;
+    const payload={week:section.dataset.week,vent:e.target.querySelector("textarea").value};
+    let missing=0;
+    for(const group of section.querySelectorAll("[data-field]:not([data-field=vent])")){
+      const k=group.dataset.field,values=[...group.querySelectorAll('[aria-pressed="true"]')].map(b=>b.textContent);
+      payload[k]=["feel","time"].includes(k)?values:values[0];group.classList.toggle("miss",!values.length);if(!values.length)missing++;
+    }
+    if(missing){err.textContent="Ответьте на отмеченные вопросы: их "+missing+".";return;}
+    submit.disabled=true;
+    try{await api("/today/wellbeing",payload);if(C.me?.id===uid){S.d.wellbeing.sent=true;paint();}}
+    catch(error){err.textContent=String(error);}finally{submit.disabled=false;}
+  });
   function paint() { if (S.rop || !C.me || C.me.id !== S.uid || C.me.position === "ops") return;
     if (!S.el) return;
     var d = S.d;
@@ -538,12 +601,12 @@
         'data-tdmark="' + kind + '" data-done="' + (marked ? "0" : "1") + '"', marked ? "ghost" : "ok");
       if (kind === "plan") daily = daily.replace("</a></div>", "</a>" + mark + "</div>");
       else {
-        var contacts = (d.question_contacts || []).map(function(u) {
-          return btn("Вопрос · "+E(u.name), 'data-tdask="' + E(u.id) + '"');
+        var contacts = (d.question_contacts || []).filter(u=>!/^тест/i.test(u.name)).map(function(u) {
+          return '<div class="role-contact">'+employeeLabel(u.name)+'<span>'+ (u.position==="design"?"Проектные решения, сроки, проверка работы.":"ТЗ, данные, замечания и отправка проекта заказчику.")+'</span>'+btn("Задать вопрос",'data-tdask="'+E(u.id)+'"')+'</div>';
         }).join("");
         daily +=
           '<div class="dcard"><div><b>Перед уходом: разделы и ведомости</b><p>Отметьте готовые разделы и заполните ведомости.</p></div>' + mark + '</div>';
-        if (contacts) daily = daily.replace("отправка проекта.</p>", "отправка проекта.</p>" + contacts);
+        if (contacts) daily=daily.replace(/<p>Руководитель проектного отдела —[\s\S]*?отправка проекта\.<\/p>/,()=>contacts);
       }
       daily = '<div class="today-daily">' + daily + '</div>';
     }
@@ -551,21 +614,26 @@
       var tzChecks = d.blocks.tz_checks || [];
       tzPanels = (d.pos === "design" ? [true, false] : [true]).map(function(own) {
         var list = tzChecks.filter(x => x.own === own);
-        var rows = list.map(x => ["Проект", "№" + E(x.number) + "<br>" + E(x.object), E(x.systems || "—"), '<span class="today-avatar">'+E((x.executor||"").charAt(0))+'</span> '+E(x.executor),
-          x.checked ? "ТЗ проверено" : ("Ждёт проверки" + (x.check_due ? " до " + E(dm(x.check_due)) : "")) + (x.start ? " · старт " + E(dm(x.start)) : ""),
+        const rows = list.map(x => {
+          const late=x.check_due && x.check_due<d.date && !x.checked;
+          const status='<span class="project-state '+(x.checked?'good':late?'late':'pending')+'">'+(x.checked?'ТЗ проверено':late?'Не проверено вовремя':x.check_due?'Проверить до '+E(dm(x.check_due)):'Ждёт проверки')+'</span>'+
+            (x.start?'<small class="project-detail">Старт '+E(dm(x.start))+'</small>':'');
+          const systems=x.systems?'<span class="project-systems">'+E(x.systems)+'</span>':'—';
+          return ["Проект","№"+E(x.number)+"<br>"+E(x.object),systems,
+          d.pos==="designer"?(x.check_due?dm(x.check_due):"—"):employeeLabel(x.executor),status,
           (own ? btn(x.checked ? "Снять отметку" : "Проверить ТЗ", 'data-tdtzcheck="' + x.id + '" aria-pressed="' + x.checked + '"') : x.check_due && x.check_due < d.date && !x.checked ? btn("Напомнить", 'data-tdtzremind="'+x.id+'"') : "") +
           btn(own ? "открыть ТЗ" : "карточка проекта", (own ? 'data-tdtzview="' : 'data-tdorder="') + x.id + '"') +
-          (own ? (d.question_contacts || []).filter(u => u.id!==C.me.id && (d.pos==="designer" || u.position === "ops")).map(u => btn("Вопрос · "+E(u.name),
-            'data-tdask="' + u.id + '" data-project="' + x.id + '"')).join("") : "")]);
+          (own ? (d.question_contacts || []).filter(u => u.id!==C.me.id && !/^тест/i.test(u.name) && (d.pos==="designer" || u.position === "ops")).map(u => btn("Вопрос · "+E(u.name),
+            'data-tdask="' + u.id + '" data-project="' + x.id + '"')).join("") : "")];});
         if(d.pos==="designer" && !rows.length)return "";
         return panel(own ? "tz-own" : "tz-team", own ? (d.pos === "design" ? "Проверить ТЗ своих проектов" : "Проверить ТЗ") : "ТЗ проверяют проектировщики", rows.length,
-          projectTable(["Тип","Проект","Системы","Исполнитель","Статус","Что сделать"], rows),
+          projectTable(["Тип","Проект",d.pos==="designer"?"Разделы":"Системы",d.pos==="designer"?"Срок":"Исполнитель","Статус","Что сделать"], rows),
           "", own ? "не позднее чем за 2 р.д. до старта" : "только посмотреть · после проверки берут в работу сами, без вас");
       }).join("");
     }
     if(projectRole && S.tab===0){
       const shifts=d.shifts||[];
-      if(shifts.length)shiftPanel=panel("shifts",d.pos==="design"?"Просьбы о переносе":"Вопросы от вас коллегам",shifts.length,
+      if(shifts.length||d.pos==="design")shiftPanel=panel("shifts",d.pos==="design"?"Просьбы проектировщиков о переносе":"Мои просьбы о переносе",shifts.length,
         projectTable(["Проект","Просьба","Решение"],shifts.map(x=>["№"+E(x.number)+" · "+E(x.object),E(x.title),
           d.pos==="design" ? btn("Согласовать",'data-tdapprove="'+x.id+'"',"ok")+btn("Отказать",'data-tddeny="'+x.id+'"') : E(x.decision||"Ждёт ответа руководителя")])) );
       if(d.design_work?.length)roles+=panel("project-pause","Проекты в работе",d.design_work.length,
@@ -577,7 +645,7 @@
       if(ownQuestions.length || d.pos==="design"){
         const rows=ownQuestions.map(t=>{
           const waited=t.created?Math.max(0,Math.floor((Date.now()/1000-t.created)/60)):null;
-          return [t.ack_wait?'<span class="today-new"></span>Вопрос':"Вопрос",E(t.author||"Коллега"),E(t.title)+(t.order_number?" · №"+E(t.order_number):""),
+          return [t.ack_wait?'<span class="today-new"></span>Вопрос':"Вопрос",employeeLabel(t.author||"Коллега"),E(t.title)+(t.order_number?" · №"+E(t.order_number):""),
             waited==null?"—":waited<60?waited+" мин":Math.floor(waited/60)+" ч",btn("Ответить",'data-tdanswer="'+t.id+'"')+btn("отвечу до…",'data-tdlater="'+t.id+'"')+(t.note?.includes("Отвечу до ")?'<small class="'+(t.reply_until && t.reply_until*1000<Date.now()?'bad':'')+'">'+E(t.note)+'</small>':"")];
         });
         questionPanel=panel("role-questions",d.pos==="design"?"Ответить коллегам":"Ответить на вопросы",rows.length,
@@ -586,16 +654,29 @@
       }
     }
     if(projectRole && S.tab===0){
-      const alertPanel=hot.length?panel("hot","Горит — нужно ваше решение",hot.length,cap("hot",hot)):"";
+      const alertPanel=(hot.length||d.pos==="design")?panel("hot","Горит — нужно ваше решение",hot.length,hot.length?cap("hot",hot):'<div class="td-empty">Срочных задач нет.</div>'):"";
       const personalRows=allMine(d).map(m=>[
         m.x.ack_wait?'<span class="today-new"></span>Задача':"Задача",
         btn("✓", (m.k==="task"?'data-tddone="':'data-tdrem="')+m.id+'" title="Отметить выполненной"'),
         E(m.title)+(m.x.note?"<br>"+E(m.x.note):""),E(m.x.author||d.name),E(m.due||"—"),m.k==="task"?ackBtn(m.x)+openBtn(m.x):""]);
-      const personal=panel("role-personal","Задачи вне проектов",personalRows.length,projectTable(["Тип","Готово","Задача","От кого","Срок","Что сделать"],personalRows));
+      const personal=panel("role-personal",d.pos==="designer"?"Задачи от руководителя и коллег":"Задачи вне проектов",personalRows.length,projectTable(["Тип","Готово","Задача","От кого","Срок","Что сделать"],personalRows));
+      const outgoing=(d.given||[]).filter(x=>x.kind==="today_question");
+      const sent=panel("out-questions","Вопросы от вас коллегам",outgoing.filter(x=>x.st!=="done").length,
+        (outgoing.length?projectTable(["Тип","Кому","Вопрос","Что сейчас","Проект"],outgoing.map(x=>["Вопрос",employeeLabel(x.assignee),E(x.title),
+          x.st==="done"?"Закрыт":E(x.question_status||"Ждём ответ"),x.order_number?"№"+E(x.order_number):"—"])):"")+
+        btn("Передать вопрос коллеге",'data-tdgeneral="1"'),"","норма ответа до 2 часов");
       if(d.pos==="design"){
         const review=conf||panel("conf","Проверить работу",0,'<div class="td-empty">Нет работ на проверке.</div>');
-        body=tzPanels+review+questionPanel+btn("Задать вопрос коллеге",'data-tdgeneral="1"')+shiftPanel+alertPanel+roles+myProjects(d)+personal;
-      }else body=questionPanel+btn("Передать вопрос коллеге",'data-tdgeneral="1"')+shiftPanel+tzPanels+myProjects(d)+alertPanel+personal;
+        if(!d.blocks.ready?.length)roles=panel("ready","Распределить в «Занятости»",0,'<div class="td-empty">Нет проектов для распределения.</div>')+roles;
+        body=tzPanels+review+questionPanel+sent+shiftPanel+alertPanel+roles+myProjects(d)+personal;
+      }else body=questionPanel+sent+shiftPanel+myProjects(d,tzPanels)+alertPanel+personal;
+    }
+    if(d.pos==="designer" && S.tab===0){
+      const totals=d.designer_summary || {};
+      const labels={sections:"Разделов отмечено готовыми",delivered:"Сдано на проверку",answered:"Ответов руководителю",sheets:"Ведомостей заполнено",started:"Взято в работу"};
+      const summary=Object.keys(labels).map(k=>'<div><span>'+labels[k]+'</span><b>'+E(totals[k]??"—")+'</b></div>').join("");
+      body+=T.wellbeingLink();
+      body+=panel("designer-summary","Сводка вашего дня","","<div class=\"project-summary\">"+summary+"</div>");
     }
     var introduction = projectRole
       ? '<b>' + E(d.name) + '</b> · ' + (d.pos === "design" ? "руководитель проектного отдела" : "проектировщик") + '<br>Здесь только то, что вам сегодня нужно сделать, самое срочное сверху.'
@@ -603,8 +684,12 @@
     var html = '<div class="ds dspage td" data-today-role="' + E(d.pos) + '"><div class="head"><div><h1>Сегодня, ' + WD[t0.getDay()] + " " + t0.getDate() + " " + MON[t0.getMonth()] + '</h1><div class="today-intro">' + introduction + (projectRole?'<div class="today-legend"><i></i>красная точка — новое</div>':"") + "</div></div>"
       + '<div class="seg"><button data-tdreload="1">⟳ Обновить</button></div></div>'
       + (S.err ? '<div class="err">' + E(S.err) + "</div>" : "")
-      + tabsHtml + daily + (projectRole ? body + quickHtml(d) : quickHtml(d) + body) + "</div>";
+      + tabsHtml + (d.pos==="designer"&&S.tab===0?surveyForm(d.wellbeing):"") + daily + (projectRole ? body + quickHtml(d) : quickHtml(d) + body) + "</div>";
+    const oldSurvey=S.el.querySelector(".wb-survey");
     S.el.innerHTML = html;
+    const freshSurvey=S.el.querySelector(".wb-survey");
+    if(freshSurvey&&oldSurvey&&oldSurvey.dataset.week===freshSurvey.dataset.week&&oldSurvey.dataset.author===freshSurvey.dataset.author)
+      freshSurvey.replaceWith(oldSurvey);
     if (keep) { var ni = S.el.querySelector("[data-tdinput]"); if (ni) { ni.value = keep[0]; if (keep[1]) ni.focus(); preview(); } }
   }
   function preview() {
