@@ -17,10 +17,10 @@ var STAGE={
  'new':['Новое из продаж','#e1eaf6','#1d4f9e','Пришла предоплата по КП, проект попал к вам сам. Задача — в тот же день отправить заказчику форму ТЗ.'],
  'collect':['Сбор данных','#f6ead0','#7a5300','Форма ТЗ у заказчика или посредника, собираем данные.'],
  'visit':['Выезд на объект','#ebe6f6','#3b2d66','Без выезда ТЗ не собрать. Дату и кто едет видно под меткой.'],
- 'check':['Проверка у Ивана','#dcefe6','#1f6b46','ТЗ собрано, Иван проверяет перед передачей. Норма — 1 р.д.'],
+ 'ready':['ТЗ готово','#dcefe6','#1f6b46','ТЗ собрано, Подтвердите передачу на распределение.'],
  'done':['Передано в проектирование','#d9efe0','#17653a','ТЗ у проектировщиков. Дни на сборе остановились.']
 };
-var BLOCK=['','Жду данные от заказчика','Заказчик не отвечает','Данные у посредника','Жду выезд на объект','Жду информацию с выезда','Жду ответ Ивана','Правлю ТЗ','Жду ответ проектировщика','Жду оплату','Нет папки на сервере','Другое'];
+var BLOCK=['','Жду данные от заказчика','Заказчик не отвечает','Данные у посредника','Жду выезд на объект','Жду информацию с выезда','Правлю ТЗ','Жду ответ проектировщика','Жду оплату','Нет папки на сервере','Другое'];
 
 function daysOf(r){return r.came ? wd(pd(r.came),r.handed?pd(r.handed):TODAY) : 0;}
 function zone(r){if(r.stage==='done')return 'done';var d=daysOf(r);return d>10?'pause':(d>5?'act':'norm');}
@@ -33,18 +33,18 @@ function nextOpts(){var o=[[iso(addWd(TODAY,1)),'завтра'],[iso(addWd(TODAY
 function kpi(c,l,v,d){return '<div class="kpi" style="background:'+c+'"><span class="lb">'+l+'</span><b>'+v+'</b><span class="ds">'+d+'</span></div>';}
 
 /* ---------- ТЗ ---------- */
-var HT={'Проект':'Номер проекта и номер КП, из которого он пришёл. Проект появляется здесь сам, когда приходит предоплата по КП или начинается сбор данных по заказу без аванса.','Заказчик':'Кто заказчик, объект, вид работ и кто заполняет форму ТЗ: сам заказчик или посредник.','Пришло из продаж':'Дата предоплаты. Для заказов без аванса используется дата поступления в работу.','Этап':'Что сейчас происходит с ТЗ. Нажмите, чтобы поменять. «Передать в проектирование» открывает форму для отметки о передаче.','На сборе':'Рабочие дни с прихода из продаж до передачи. Считаются сами. <b>Зелёный</b> — до 5 р.д. (норма). <b>Красный</b> — сверх нормы, на плашке видно на сколько дней. С 11 р.д. ТЗ уходит на паузу.','Последний контакт':'Когда последний раз были на связи с заказчиком или посредником. Подтягивается из состоявшихся звонков по этому заказу.','Что тормозит':'Одна главная причина.','Следующий шаг':'Что сделать и когда. Без шага и даты ТЗ подсвечивается.','Вопросы':'Возвраты и вопросы по ТЗ от заказчика и от проектировщиков. <b>Красное «ждёт ответа»</b> — вопрос задан, ответа ещё нет. <b>«Все решены»</b> — на все вопросы ответили. Нажмите, чтобы открыть список.','Действия':'<b>Передать в проектирование</b> — откроется окно: дата формы ТЗ и проверил ли Иван. <b>+ Вопрос</b> — добавить вопрос или возврат по этому проекту.'};
+var HT={'Проект':'Номер проекта и номер КП, из которого он пришёл. Проект появляется здесь сам, когда приходит предоплата по КП или начинается сбор данных по заказу без аванса.','Заказчик':'Кто заказчик, объект, вид работ и кто заполняет форму ТЗ: сам заказчик или посредник.','Пришло из продаж':'Дата предоплаты. Для заказов без аванса используется дата поступления в работу.','Этап':'Что сейчас происходит с ТЗ. Нажмите, чтобы поменять. «Передать в проектирование» открывает форму для отметки о передаче.','На сборе':'Рабочие дни с прихода из продаж до передачи. Считаются сами. <b>Зелёный</b> — до 5 р.д. (норма). <b>Красный</b> — сверх нормы, на плашке видно на сколько дней. С 11 р.д. ТЗ уходит на паузу.','Последний контакт':'Когда последний раз были на связи с заказчиком или посредником. Подтягивается из состоявшихся звонков по этому заказу.','Что тормозит':'Одна главная причина.','Следующий шаг':'Что сделать и когда. Если шага нет, на пятый рабочий день появится напоминание.','Вопросы':'Возвраты и вопросы по ТЗ от заказчика и от проектировщиков. <b>Красное «ждёт ответа»</b> — вопрос задан, ответа ещё нет. <b>«Все решены»</b> — на все вопросы ответили. Нажмите, чтобы открыть список.','Действия':'<b>Передать в проектирование</b> — откроется окно: даты получения формы и передачи. <b>+ Вопрос</b> — добавить вопрос или возврат по этому проекту.'};
 function disabled(value){return value ? " disabled" : "";}
 function hdr(){return '<div class="tr hd">'+['№','Проект','Заказчик<small>объект · вид работ · кто заполняет</small>','Пришло из продаж','Этап','На сборе<small>р.д.</small>','Последний контакт','Что тормозит','Следующий шаг<small>и дата</small>','Вопросы<small>по ТЗ</small>','Действия'].map(function(x){return '<span class="c">'+x+'</span>';}).join('')+'</div>';}
 function stageCell(r){
   var s=STAGE[r.stage];
   if(ED&&ED.p===r.p&&ED.f==='st'){
-    return '<span class="edb">'+Object.keys(STAGE).filter(function(k){return k!==r.stage;}).map(function(k){return '<button type="button" class="op" data-stg="'+r.p+'|'+k+'">'+(k==='done'?'→ Передать в проектирование':STAGE[k][0])+'</button>';}).join('')+'<button type="button" class="ex" data-ed="">отмена</button></span>';
+    return '<span class="edb">'+Object.keys(STAGE).filter(function(k){return k!==r.stage&&k!=='ready';}).map(function(k){return '<button type="button" class="op" data-stg="'+r.p+'|'+k+'">'+(k==='done'?'→ Передать в проектирование':STAGE[k][0])+'</button>';}).join('')+'<button type="button" class="ex" data-ed="">отмена</button></span>';
   }
   var sub='';
   if(r.stage==='visit'&&r.visit&&!r.visit.received_on&&r.visit.state!=='done'){sub=isToday(r.visit.d)?'<span class="pl b">выезд сегодня · '+esc(r.visit.who.split(' ')[0])+'</span>':(pd(r.visit.d)>TODAY?'<span class="pl b">выезд '+dmw(r.visit.d)+'</span>':(r.visit.info?'<span class="pl g">инфо получена '+dm(r.visit.info)+'</span>':'<span class="pl r">инфо нет '+wd(pd(r.visit.d),TODAY)+' р.д.</span>'));}
-  if(r.stage==='check'&&r.ivan){var n=wd(pd(r.ivan),TODAY);sub='<span class="pl '+(n>1?'r':'n')+'">у Ивана '+n+' р.д.</span>';}
-  if(r.stage==='done'){sub='<span class="sb">'+dmw(r.handed)+'</span>'+(r.ivanOk==='нет'?'<span class="pl a">без проверки Ивана</span>':'');}
+  if(r.stage==='done'){sub='<span class="sb">'+dmw(r.handed)+'</span>'+(r.designer?'<span class="pl g">Распределено: '+esc(r.designer)+(r.plan_start?', старт '+dm(r.plan_start):'')+'</span>':'');}
+  if(r.distribution)sub+='<button type="button" data-distribution="'+r.p+'" data-tip="Новое назначение. Отметить просмотренным." aria-label="Отметить назначение просмотренным" style="color:#c93632">●</button>';
   if(r.visit && r.visit.received_on){
     var receivedLabel=r.visit.handed_on?'Получены материалы':'Материалы у Полины';
     sub+='<span class="pl g">'+receivedLabel+' · '+dm(r.visit.received_on)+'</span>';
@@ -72,7 +72,7 @@ function stepCell(r){
   if(ED&&ED.p===r.p&&ED.f==='sd'){
     return '<span class="edb"><input type="text" id="sst" maxlength="300" value="'+esc(r.step)+'" aria-label="Следующий шаг"><span class="opts">'+[[T0,'сегодня']].concat(nextOpts()).map(function(o){return '<button type="button" class="op" data-sdd="'+r.p+'|'+o[0]+'">'+o[1]+' <small>'+dm(o[0])+'</small></button>';}).join('')+'</span><input type="date" min="'+T0+'" data-sdi="'+r.p+'" aria-label="Другая дата"><button type="button" class="ex" data-ed="">отмена</button></span>';
   }
-  if(!r.sd)return '<button type="button" class="inl" data-ed="sd|'+r.p+'"'+disabled(!editable||!r.can_edit)+'><span class="pl r">нет шага</span><span class="pen">поставить шаг</span></button>';
+  if(!r.sd)return '<button type="button" class="inl" data-ed="sd|'+r.p+'"'+disabled(!editable||!r.can_edit)+'><span class="sb">На сборе ТЗ · отдельной задачи нет</span><span class="pen">поставить шаг</span></button>';
   var late=isLate(r.sd),tod=isToday(r.sd);
   return '<button type="button" class="inl" data-ed="sd|'+r.p+'"'+disabled(!editable||!r.can_edit)+'><span class="stp">'+esc(r.step)+'</span><span class="nx '+(late?'late':(tod?'today':''))+'">'+dmw(r.sd)+'</span><span class="pl '+(late?'r':(tod?'b':'n'))+'">'+(late?'пропущен '+wd(pd(r.sd),TODAY)+' р.д.':(tod?'сегодня':'через '+wd(TODAY,pd(r.sd))+' р.д.'))+'</span><span class="pen">изменить</span></button>';
 }
@@ -131,7 +131,6 @@ function modal(){
   if(M.t==='hand'){var r=tz(M.p);
     h='<div class="ov"><div class="md" role="dialog" aria-modal="true" aria-labelledby="mt"><div class="mh"><div><h3 id="mt">Передать в проектирование · №'+esc(r.number||r.p)+'</h3><p>'+esc(r.cu)+' · '+esc(r.wk)+' · на сборе '+daysOf(r)+' р.д.</p>'+(!r.can_handoff?'<p>Завершите чек-лист ТЗ в карточке. Затем здесь можно сохранить дату получения и отметку о проверке.</p>':'')+'</div><button type="button" class="x" data-close aria-label="Закрыть">×</button></div><div class="mb">'+
      '<div class="row2"><label class="fld"><span>Форма ТЗ получена <i>*</i></span><input type="date" id="hf" value="'+(M.f||'')+'" max="'+T0+'"></label><label class="fld"><span>Передано</span><input type="date" id="hd" value="'+(M.hd||T0)+'" max="'+T0+'"></label></div>'+
-     '<div class="fld"><span>Проверено Иваном <i>*</i></span><span class="opts'+(M.tried&&!M.iv?' need':'')+'">'+['да','нет'].map(function(v){return '<button type="button" class="op'+(M.iv===v?' on':'')+'" data-iv="'+v+'">'+(v==='да'?'Да, проверил':'Нет, передала без проверки')+'</button>';}).join('')+'</span></div>'+
      '<label class="fld"><span>Комментарий</span><textarea id="hc" maxlength="500" placeholder="Необязательно">'+esc(M.comment||'')+'</textarea></label>'+(M.err?'<span class="err">'+M.err+'</span>':'')+
      '</div><div class="mf"><button type="button" class="b" data-close>Отмена</button>'+(r.can_handoff?'<button type="button" class="b gr" id="hsave">Сохранить</button>':'<button type="button" class="b gr" data-order="'+r.p+'">Открыть чек-лист в заказе</button>')+'</div></div></div>';
   }
@@ -266,6 +265,7 @@ document.addEventListener('click',function(e){
   var b=e.target.closest('button,[data-order]');
   if(!b||b.disabled||!T0)return;
   var d=b.dataset, split, p;
+  if(d.distribution){var row=tz(+d.distribution);host.tzRegistryApi('/today/ops/seen',{key:'distribution:'+row.p,version:row.distribution}).then(load).catch(err=>b.title=err.message);return;}
   if(d.order){e.preventDefault();parent.location.hash="#/task/"+d.order;return;}
   if(d.f){filt=d.f;render();return;}
   if(d.qs){M={t:'list',p:+d.qs};render();document.querySelector('.md .x').focus();return;}
@@ -304,10 +304,10 @@ document.addEventListener('click',function(e){
   if(d.qk){keepQ();M.kind=d.qk;render();return;}
   if(b.id==='hsave'){
     keepHand();
-    if(!M.f||!M.iv||M.f>M.hd||M.hd>T0){
-      M.tried=true;M.err='Проверьте даты и отметьте, проверил ли Иван.';render();return;
+    if(!M.f||M.f>M.hd||M.hd>T0){
+      M.tried=true;M.err='Проверьте даты получения и передачи.';render();return;
     }
-    save(M.p,'handoff',{form:M.f,due:M.hd,value:M.iv,text:M.comment},'Отметка о передаче сохранена');
+    save(M.p,'handoff',{form:M.f,due:M.hd,value:M.iv||'',text:M.comment},'Отметка о передаче сохранена');
     return;
   }
   if(b.id==='qsave'){

@@ -475,3 +475,5 @@ dialog.ops-modal::backdrop{background:rgba(21,32,46,.45)}
 .ops-modal .ops-choice .op input{width:1px;height:1px;padding:0;border:0}
 .ops-choice legend .required{color:#b23a30;font-style:normal}
 .ops-choice:has(input:user-invalid) .op{border-color:#d77a72;background:#fdf3f2}
+
+.agop.late,.fw.overdue,.fsp.late{background:#ffebea;color:#9f241d}.tyw button.dot{border:0;padding:0;cursor:pointer}
