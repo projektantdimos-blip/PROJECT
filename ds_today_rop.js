@@ -38,7 +38,7 @@
     pendingPanel.replaceChildren();
     for(const row of pendingRows.values()){
       const line=document.createElement("div"),button=document.createElement("button");
-      const seconds=Math.max(0,Math.ceil(row.due-Date.now()/1000));
+      const seconds=Math.max(0,Math.ceil((row.expires-performance.now())/1000));
       line.append(pendingLabel(row)+" ");
       button.textContent=seconds?"Отменить · "+seconds+" с":"Выполняется…";
       button.disabled=!seconds||row.cancelling;
@@ -54,7 +54,11 @@
     if(C.me?.id!==uid)return;
     if(uid!==pendingUser){clearPending();pendingUser=uid;}
     for(const row of rows){
-      if(row.state==="pending"||row.state==="running")pendingRows.set(row.token,row);
+      if(row.state==="pending"||row.state==="running"){
+        const left=row.state==="running"?0:Math.min(15,Math.max(0,row.due-(row.server_time??Date.now()/1000)));
+        row.expires=Math.min(pendingRows.get(row.token)?.expires??Infinity,performance.now()+left*1000);
+        pendingRows.set(row.token,row);
+      }
       else if(pendingRows.delete(row.token)){
         toast(row.state==="done"?"Действие выполнено":row.error||"Действие отменено");
         if(visible())reload();
@@ -65,7 +69,7 @@
       let checking=false;
       pendingTimer=setInterval(async()=>{
         drawPending();
-        if(!checking && [...pendingRows.values()].some(r=>r.due<=Date.now()/1000)){
+        if(!checking && [...pendingRows.values()].some(r=>r.expires<=performance.now())){
           checking=true;
           try{remember(await direct("/today/rop/pending"),uid);}catch{}finally{checking=false;}
         }
@@ -370,14 +374,19 @@
     if (!d) { S.el.innerHTML = '<div class="ds dspage tr"><div class="err">' + E(S.err || "Нет данных") + ' <button class="btn ghost sm" data-trreload="1">Обновить</button></div></div>'; return; }
     const dark=document.documentElement.dataset.theme==="dark";
     const people=(d.contacts||[]).map(u=>'<div class="wrow"><span><span class="av" style="background:'+(u.position==="ops"?"#c0567a":"#2f8f5b")+'">'+E(u.name.charAt(0))+'</span><b>'+E(u.name)+'</b> — '+(u.position==="ops"?"ТЗ, ход проекта, корректировки, сдача.":"Сроки проектирования и свободные даты отдела.")+'</span><button class="lnk qi" data-trperson="'+u.id+'">Вопрос · '+E(u.name)+'</button></div>').join("");
-    const available=d.available?.map(p=>'<span><b>'+E(p.name)+'</b> — '+(p.day?'старт '+displayDate(p.day,d.today)+' · сдача '+displayDate(p.finish,d.today)+(p.capacity===70?' · 70% на проектирование':''):"нет даты в ближайшие 90 дней")+'</span>').join("") || '<span>Уточните даты в «Занятости».</span>';
-    const acknowledged=!d.plan_changes.length || d.seen.plan===d.planRevision;
-    const changes=(d.plan_changes||[]).map(x=>'<span>№'+E(x.number)+' · '+E(x.detail)+' · '+E(x.user_name)+' · '+new Date(x.ts*1000).toLocaleString("ru-RU")+'</span>').join("");
+    const last=d.plan_changes[0];
+    const acknowledged=!last || last.id<=d.plan_seen_id || d.seen.plan===d.planRevision;
+    const author=last?.user_name||"";
+    const stamp=last?new Date(last.ts*1000):null;
+    const timeIn=zone=>stamp.toLocaleTimeString("ru-RU",{timeZone:zone,hour:"2-digit",minute:"2-digit"});
+    const header=last?E(author)+", "+(stamp.toLocaleDateString("sv-SE",{timeZone:"Europe/Moscow"})===d.today?"сегодня":stamp.toLocaleDateString("ru-RU",{timeZone:"Europe/Moscow",day:"2-digit",month:"2-digit"}))+" в "+timeIn("Europe/Moscow")+" по вашему времени"+(/^Иван(?: |$)/i.test(author)?" (у Ивана "+timeIn("Asia/Novokuznetsk")+")":""):"Обновлений пока нет";
+    const available=d.available?.filter(p=>p.position==="designer").sort((a,b)=>a.day.localeCompare(b.day)||a.id-b.id).map(p=>'<span><b>'+E(p.name)+'</b> — старт с '+E(p.day.slice(8)+"."+p.day.slice(5,7))+'</span>').join("") || '<span>Нет данных о свободных датах.</span>';
+    const changes=d.plan_changes.filter(x=>acknowledged||x.id>d.plan_seen_id).map(x=>'<span>№'+E(x.number)+(x.object?" «"+E(x.object)+"»":"")+" — "+E(x.detail)+'</span>').join("");
     S.el.innerHTML='<div class="sales-day'+(dark?' dark':'')+'"><div class="wrap sa"><header><h1>Сегодня, '+headDate()+'</h1><div class="hd3"><div class="hd3a"><b>'+E(C.me.name)+'</b> · руководитель отдела продаж</div><div class="hd3b">Здесь только то, что вам сегодня нужно сделать, самое срочное сверху.</div><div class="hd3c"><span class="lgd"><span class="dot"></span>красная точка — новое</span></div></div></header>'+
       '<div class="toprow"><div class="tabs"><button class="on">Сегодня'+(d.newIds.length?'<span class="bc">'+d.newIds.length+'</span>':"")+'</button><button class="ext" data-trgo="commerce-kp">Реестр КП →</button><button class="ext" data-trgo="commerce-payments">Реестр оплат →</button></div><button class="thm" data-trtheme aria-pressed="'+dark+'">'+(dark?"Светлая тема":"Тёмная тема")+'</button></div>'+
       (window.DSToday?.wellbeingLink?.()||"")+
       '<div class="daily"><div class="dcard"><div class="tx"><b>План звонков: '+d.calls.goal+' в день — «Деньги» и «Звонки по КП»</b><span>Сделано '+d.calls.done+' из '+d.calls.goal+'. Каждый звонок записывается сам, когда вы отмечаете итог.</span></div></div><div class="dcard who2">'+people+'</div>'+
-      '<div class="dcard zan"><div class="zt"><div class="zh"><b>Занятость</b>'+(acknowledged?"":'<span class="dot" title="План обновлён"></span>')+'</div><div class="zg"><div><i>Свободные даты для новых договоров</i>'+available+'<label>Объём, рабочих дней <input type="number" min="1" max="365" step="1" data-effort value="'+(S.effort||1)+'" style="width:5em"></label> <button data-trestimate>Рассчитать</button></div><div><i>Что изменилось с прошлого раза</i>'+(changes||'<span>Изменений плана пока нет.</span>')+'</div></div><div class="zr">Светлая полоса — план, её можно двигать. Цветная — в работе, сдвиг только с причиной. Срок договора выбирайте по свободным датам.</div></div><div class="za"><button class="b" data-trgo="cal">Открыть занятость</button>'+ (acknowledged?'<span class="sb">Просмотрено</span>':'<button class="b ghost" data-trplanack>Понятно</button>')+'</div></div></div>'+
+      '<div class="dcard zan"><div class="zt"><div class="zh"><span class="av" style="background:#2f8f5b">'+E(author.charAt(0)||"•")+'</span><b>Занятость обновлена</b><span class="zw">'+header+'</span>'+(acknowledged?"":'<span class="dot" title="План обновлён"></span>')+'</div><div class="zg"><div><i>Свободные даты для новых договоров</i>'+available+'</div><div><i>Что изменилось с прошлого раза</i>'+(changes||'<span>Изменений плана пока нет.</span>')+'</div></div><div class="zr">Светлая полоса — план, её можно двигать. Цветная — в работе, сдвиг только с причиной. Срок договора выбирайте сами по свободным датам — Ивана спрашивать не нужно.</div></div><div class="za"><button class="b" data-trgo="cal">Открыть занятость</button>'+ (acknowledged?'<span class="sb">просмотрено</span>':'<button class="b ghost" data-trplanack>Понятно</button>')+'</div></div></div>'+
       '<div class="secs">'+[
         missedSec(d),
         taskSection(d,0),
@@ -385,7 +394,7 @@
         commercialIntake(d,"fixes"),
         taskSection(d,1),
         moneySec(d),
-        commercialIntake(d,"requests"),
+        commercialIntake(d,"requests")+'<details><summary>Расчёт срока по занятости</summary><label>Объём, рабочих дней <input type="number" min="1" max="365" step="1" data-effort value="'+(S.effort||1)+'" style="width:5em"></label> <button data-trestimate>Рассчитать</button>'+(d.available||[]).map(p=>'<div>'+E(p.name)+' — сдача '+displayDate(p.finish,d.today)+(p.capacity===70?' · 70% на проектирование':'')+'</div>').join('')+'</details>',
         kpSec(d)
       ].join("")+'</div>'+
       '<div class="cols">'+taskSection(d,2)+summarySec(d)+'</div><details><summary>Показатели недели</summary>'+tiles(d)+'</details>'+cfgHtml(d)+'</div></div>';
@@ -432,7 +441,7 @@
       if(!input.value||!input.reportValidity())return;
       S.effort=input.valueAsNumber;reload();return;
     }
-    if("trplanack" in d){const snapshot=S.d;api("/today/rop/seen",{key:"plan",revision:snapshot.planRevision,history_id:snapshot.plan_changes[0]?.id||0}).then(()=>{snapshot.seen.plan=snapshot.planRevision;snapshot.plan_changes=[];paint();}).catch(err=>toast(String(err)));return;}
+    if("trplanack" in d){const snapshot=S.d;api("/today/rop/seen",{key:"plan",revision:snapshot.planRevision,history_id:snapshot.plan_changes[0]?.id||0}).then(()=>{snapshot.seen.plan=snapshot.planRevision;snapshot.plan_seen_id=snapshot.plan_changes[0]?.id||0;paint();}).catch(err=>toast(String(err)));return;}
     if(d.trfollow){api("/today/rop/question-followup",{task_id:Number(d.trfollow),action:d.follow}).then(reload,e=>toast(String(e)));return;}
     if("trqueue" in d){S.allKp=!S.allKp;paint();return;}
     if(d.trgo){location.hash="/"+d.trgo;return;}
