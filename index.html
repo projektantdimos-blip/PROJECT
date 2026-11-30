@@ -273,13 +273,13 @@ textarea{resize:vertical;min-height:64px}
 <!-- шрифты подгружаются без блокировки страницы: если Google Fonts недоступен (в РФ бывает), CRM всё равно откроется -->
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@500;600&family=Onest:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@500;600&family=Onest:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="theme-v2.css?v=20261125a">
+<link rel="stylesheet" href="min/theme-v2.min.css?v=20261130min1">
 <script>try{var __t=localStorage.getItem("ds_theme");if(__t)document.documentElement.setAttribute("data-theme",__t)}catch(e){}</script>
-<link rel="stylesheet" href="ds.css?v=20261125b">
+<link rel="stylesheet" href="min/ds.min.css?v=20261130min1">
 <link rel="stylesheet" href="today.css?v=20261125a">
 <link rel="stylesheet" href="today_rop.css?v=20261125b">
 <link rel="stylesheet" href="work_load.css?v=20261126q">
-<link rel="stylesheet" href="report_sales.css?v=20261128j">
+<link rel="stylesheet" href="min/report_sales.min.css?v=20261130min1">
 <link rel="stylesheet" href="friday_tables.css?v=20261127d">
 <script defer src="today_hints.js?v=20261129b"></script><link rel="stylesheet" href="today_dialog.css?v=20261129dialogs8"><script src="today_dialog.js?v=20261129dialogs8"></script></head>
 <body>
@@ -631,8 +631,8 @@ function globalRouter(){
   document.getElementById("scripts-app").style.display = (sec === "scripts") ? "block" : "none";
   if (sec === "scripts" && window.DS) DS.mount("scripts", document.getElementById("scripts-app"));
   if (sec === "price" && window.DS) DS.mount("price", document.getElementById("price-app"));
-  if (sec === "team" || sec === "log" || sec === "me") lazyScript("team", "team.js?v=20261125a").then(function(){ if (sectionForHash(location.hash) === sec && window.MPBT && MPBT.render) MPBT.render(sec); }).catch(lazyError);
-  if (sec === "chat" || sec === "mail") Promise.all([lazyScript("chat", "chat.js?v=20261125a"), lazyScript("chatpanel", "chatpanel.js?v=20261128n")]).then(function(){ if (sectionForHash(location.hash) === sec && window.__subRouters && __subRouters.chat) __subRouters.chat(); }).catch(lazyError);
+  if (sec === "team" || sec === "log" || sec === "me") lazyScript("team", "min/team.min.js?v=20261130min1").then(function(){ if (sectionForHash(location.hash) === sec && window.MPBT && MPBT.render) MPBT.render(sec); }).catch(lazyError);
+  if (sec === "chat" || sec === "mail") Promise.all([lazyScript("chat", "min/chat.min.js?v=20261130min1"), lazyScript("chatpanel", "chatpanel.js?v=20261128n")]).then(function(){ if (sectionForHash(location.hash) === sec && window.__subRouters && __subRouters.chat) __subRouters.chat(); }).catch(lazyError);
   if (sec === "kpreg") { if (window.DS) DS.mount("kp", document.getElementById("kpreg-app")); }
   else if (sec === "tasks") { tasksRouter(); }
 }
@@ -726,7 +726,7 @@ globalRouter();
 <script src="extras.js?v=20261128n"></script>
 <script src="teamsearch.js?v=20261125a"></script>
 <script src="ai.js?v=20261125a"></script>
-<script src="ds.js?v=20261128p"></script>
+<script src="min/ds.min.js?v=20261130min1"></script>
 <script src="ds_cust.js?v=20261125a"></script>
 <script src="ds_risk.js?v=20261125a"></script>
 <script src="ds_tasks.js?v=20261128n"></script>
@@ -745,7 +745,7 @@ globalRouter();
 <link rel="stylesheet" href="today_sales.css?v=20261130update">
 <script src="ds_today_rop.js?v=20261130update"></script>
 <link rel="stylesheet" href="today_roles.css?v=20261130well">
-<script src="today.js?v=20261130well"></script>
+<script src="min/today.min.js?v=20261130min1"></script>
 <script>
 (function(){
   var KEY = "ds_theme", t = "light";
