@@ -67,13 +67,9 @@
   }
   function people() { return X().staff().filter(realStaff); }
   function mine(u, list) { return list.filter(function (i) { return i.ex && (i.ex === u.id || i.exName === u.name) && i.s && i.e; }); }
-  function freeFrom(u, list) {
-    var day = today();
-    mine(u, list).forEach(function (task) {
-      if (!task.paused && task.e >= day) day = addD(task.e, 1);
-    });
-    while (offKind(u, day)) day = addD(day, 1);
-    return day;
+  function freeFrom(u) {
+    const entry=st().days?.available?.find(p=>p.id===u.id);
+    return entry?.day || "";
   }
   function staffAvatar(u) {
     var parts = u.name.trim().split(/\s+/).slice(0, 2);
@@ -271,7 +267,7 @@
       return '<div class="wl-r" data-wlrow="' + (u.id || "") + '" data-wlname="' + E(u.name) + '" style="grid-template-columns:' + cols + ";grid-template-rows:repeat(" + lanes + ",minmax(" + G.rh + "px,auto));min-width:" + minw + 'px">'
         + '<div class="wl-nm" style="grid-row:1/span ' + lanes + '"><div class="wl-person">' + staffAvatar(u) + "<div><b>" + E(u.name) + "</b>"
         + (role ? "<small>" + role + "</small>" : "") + '</div></div><div class="wl-person-status"><span class="wl-status free">'
-        + (fr > td ? "Свободен с <b>" + dm(fr) + "</b>" : "Свободен сейчас") + '</span><span class="wl-status week" title="В работе на этой неделе">На неделе <b>' + weekly + "</b></span>"
+        + (st().days?.available?.find(p=>p.id===u.id)?.capacity===70?"70% на проекты · ":"")+(!fr ? "Дата уточняется" : fr > td ? "Свободен с <b>" + dm(fr) + "</b>" : "Свободен сейчас") + '</span><span class="wl-status week" title="В работе на этой неделе">На неделе <b>' + weekly + "</b></span>"
         + "</div></div>" + bg + segs + "</div>"
         + (function () {
           var seen = {}, load = days.map(function (d, col) {
@@ -290,7 +286,7 @@
         })();
     }).join("");
     // «Ждут распределения» — tray посчитан выше (для счётчиков)
-    var best = function (i) { var b = null; ppl.forEach(function (u) { if (!u.id) return; var f = freeFrom(u, all); if (!b || f < b[1]) b = [u.name, f]; }); return b; };
+    var best = function (i) { var b = null; ppl.forEach(function (u) { if (!u.id) return; var f = freeFrom(u, all); if (f && (!b || f < b[1])) b = [u.name, f]; }); return b; };
     var trayHtml = '<div class="panel wl-tray' + (tray.length ? " waiting" : " clear") + '"><b>Ждут распределения · ' + tray.length + "</b>" + (tray.length && mv ? '<span class="wl-trh">тяните на строку сотрудника →</span>' : "")
       + tray.map(function (i) {
         var b = best(i), sub = (i.kind === "part" ? "раздел " + i.sys + " · " : "") + (i.ex ? E(i.exName) + ", без дат" : i.cdue ? "до " + dm(i.cdue) : "без срока");
