@@ -423,6 +423,9 @@
     var body = ac3("", "Запросы", rows.length, cmpSpan(s1.cmp, totalS, plr), lane, true)
       + '<div class="pair">' + ac3("ok", "Продано", sold.length, fmt(soldSum) + " ₽", sold.length ? r1(sold) : '<div class="sr-empty">Нет продаж</div>', false)
       + ac3("red", "Отказ", refs.length, fmt(refSum) + " ₽", refs.length ? r1(refs.map(function (r) { return { kp: r.kp, customer: r.cells[1], sv: r.cells[3], systems: r.systems, amt: r.cells[2] }; })) : '<div class="sr-empty">Нет отказов</div>', false) + "</div>" + fin;
+    if (R.daily_summaries && R.daily_summaries.length) {
+      body += '<div class="fin"><span class="lab">Итоги дня</span>' + R.daily_summaries.map(function (line) { return "<div>" + E(line) + "</div>"; }).join("") + "</div>";
+    }
     var chips = '<span><strong>' + totalN + "</strong> " + plr(totalN) + "</span><span><strong>" + fmt(totalS) + "</strong></span>"
       + (sold.length ? '<span class="g">продано <strong>' + sold.length + " · " + fmt(soldSum) + "</strong></span>" : "")
       + (refs.length ? '<span class="r">отказ <strong>' + refs.length + "</strong></span>" : "");
