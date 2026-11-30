@@ -454,7 +454,7 @@ function renderTopNav(){
   var pos = dsPosition();
   var dialNav = window.DSCalls && window.DSCallRoles && DSCallRoles[pos]
     ? '<button type="button" data-dialer="1" title="Позвонить через Sipuni">'+icon("phone")+'<span>Позвонить</span></button>' : "";
-  var sub = '<div class="sub">'+b("#/commerce-kp","list","Реестр КП",cur==="commerce-kp","commerce-kp")+b("#/commerce-payments","wallet","Реестр оплат",cur==="commerce-payments","commerce-payments")+b("#/orders","list","Заказы",cur==="orders","orders")+b("#/kpc","calc","Конструктор КП",cur==="kpc","kpc")+b("#/price","list","Прайс",cur==="price","price")+b("#/contracts","file","Конструктор договоров",cur==="contracts","contracts")+b("#/onec","wallet","Оплаты 1С",cur==="onec","onec")+'</div>';
+  var sub = '<div class="sub">'+b("#/commerce-kp","list","Реестр КП",cur==="commerce-kp","commerce-kp")+b("#/commerce-payments","wallet","Реестр оплат",cur==="commerce-payments","commerce-payments")+b("#/kpreg/","list","Таблица РОП старая",cur==="kpreg","kpreg")+b("#/orders","list","Заказы",cur==="orders","orders")+b("#/kpc","calc","Конструктор КП",cur==="kpc","kpc")+b("#/price","list","Прайс",cur==="price","price")+b("#/contracts","file","Конструктор договоров",cur==="contracts","contracts")+b("#/onec","wallet","Оплаты 1С",cur==="onec","onec")+'</div>';
   var comm = (ok("kpreg") || ok("orders") || ok("kpc") || ok("contracts") || ok("onec")) ? '<button data-goto="'+(ok("commerce-kp")?"#/commerce-kp":ok("orders")?"#/orders":ok("kpc")?"#/kpc":ok("contracts")?"#/contracts":"#/onec")+'" class="'+(pa==="commerce"?"active":"")+'">'+icon("briefcase")+'<span>Коммерция</span></button>' + (pa==="commerce" ? sub : "") : "";
   var lab = function(t, secs){ return secs.some(ok) ? '<div class="nav-label">'+t+'</div>' : ""; };
   var ws = DS_WORK ? dsWorkSubs() : [], wcur = DS_WORK ? dsWorkSub() : "";
@@ -510,7 +510,7 @@ function renderTopNav(){
     bnAll.filter(bnOk).slice(0, bnSlots).map(function(x){ return bn(x[1], x[2], x[3], pa===x[0]); }).join("")
     + '<button data-more="1">'+icon("menu")+'<span class="bn-t">Ещё</span></button>';
   document.getElementById("subnavM").innerHTML = pa==="commerce"
-    ? [["#/commerce-kp","Реестр КП","commerce-kp"],["#/commerce-payments","Реестр оплат","commerce-payments"],["#/kpc","Конструктор КП","kpc"],["#/price","Прайс","price"],["#/contracts","Договоры","contracts"]].filter(function(x){ return ok(x[2]); }).map(function(x){ return '<button data-goto="'+x[0]+'" class="tab '+(cur===x[2]?"active":"")+'">'+x[1]+'</button>'; }).join("")
+    ? [["#/commerce-kp","Реестр КП","commerce-kp"],["#/commerce-payments","Реестр оплат","commerce-payments"],["#/kpreg/","Таблица РОП старая","kpreg"],["#/kpc","Конструктор КП","kpc"],["#/price","Прайс","price"],["#/contracts","Договоры","contracts"]].filter(function(x){ return ok(x[2]); }).map(function(x){ return '<button data-goto="'+x[0]+'" class="tab '+(cur===x[2]?"active":"")+'">'+x[1]+'</button>'; }).join("")
     : pa==="work" && ws.length > 1
     ? ws.map(function(x){ return '<button data-goto="'+x[1]+'" class="tab '+(wcur===x[0]?"active":"")+'">'+x[3]+'</button>'; }).join("")
     : "";
