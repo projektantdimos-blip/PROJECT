@@ -8,7 +8,77 @@
 
   function E(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function money(n) { return Number(n || 0).toLocaleString("ru-RU") + " ₽"; }
-  function api(p, b) { return C.call("/../ds" + p, b ? { body: b } : {}); }
+  const pendingRows = new Map();
+  let pendingUser, pendingTimer, pendingPanel;
+  function direct(path, body) { return C.call("/../ds"+path,body?{body}:{}); }
+  function clearPending() {
+    clearInterval(pendingTimer); pendingTimer=null;
+    pendingPanel?.remove(); pendingPanel=null; pendingRows.clear();
+  }
+  const actionNames={
+    "/today/question":"Отправка вопроса", "/tasks":"Создание задачи",
+    "/today/rop/cfg":"Изменение плана"
+  };
+  function pendingLabel(row) {
+    if(actionNames[row.path])return actionNames[row.path];
+    if(row.path.endsWith("/reply"))return "Отправка ответа";
+    if(row.path.endsWith("/reply-promise"))return "Перенос срока ответа";
+    if(row.path.includes("/commerce/"))return "Отметка о выставлении счёта";
+    if(row.path.endsWith("/done"))return "Завершение задачи";
+    if(row.path.endsWith("/status"))return "Изменение статуса КП";
+    return "Запись действия";
+  }
+  function drawPending() {
+    if(!C.me || C.me.id!==pendingUser || !pendingRows.size){clearPending();return;}
+    if(!pendingPanel){
+      pendingPanel=document.createElement("aside");
+      pendingPanel.style.cssText="position:fixed;inset:auto 16px 16px auto;z-index:2147483647;max-width:calc(100vw - 32px);padding:10px 14px;border-radius:10px;background:#253448;color:white;box-shadow:0 4px 18px #0003";
+      document.body.append(pendingPanel);
+    }
+    pendingPanel.replaceChildren();
+    for(const row of pendingRows.values()){
+      const line=document.createElement("div"),button=document.createElement("button");
+      const seconds=Math.max(0,Math.ceil(row.due-Date.now()/1000));
+      line.append(pendingLabel(row)+" ");
+      button.textContent=seconds?"Отменить · "+seconds+" с":"Выполняется…";
+      button.disabled=!seconds||row.cancelling;
+      button.onclick=async()=>{
+        row.cancelling=true;button.disabled=true;
+        try{await direct("/today/rop/pending/"+row.token+"/cancel",{});pendingRows.delete(row.token);toast("Действие отменено");}
+        catch(e){toast(String(e));}finally{row.cancelling=false;drawPending();}
+      };
+      line.append(button);pendingPanel.append(line);
+    }
+  }
+  function remember(rows,uid){
+    if(C.me?.id!==uid)return;
+    if(uid!==pendingUser){clearPending();pendingUser=uid;}
+    for(const row of rows){
+      if(row.state==="pending"||row.state==="running")pendingRows.set(row.token,row);
+      else if(pendingRows.delete(row.token)){
+        toast(row.state==="done"?"Действие выполнено":row.error||"Действие отменено");
+        if(visible())reload();
+      }
+    }
+    drawPending();
+    if(pendingRows.size&&!pendingTimer){
+      let checking=false;
+      pendingTimer=setInterval(async()=>{
+        drawPending();
+        if(!checking && [...pendingRows.values()].some(r=>r.due<=Date.now()/1000)){
+          checking=true;
+          try{remember(await direct("/today/rop/pending"),uid);}catch{}finally{checking=false;}
+        }
+      },500);
+    }
+  }
+  async function api(path,body){
+    if(!body||path==="/today/rop/seen")return direct(path,body);
+    const uid=C.me.id;
+    const row=await direct("/today/rop/pending",{token:crypto.randomUUID(),path,body});
+    remember([{...row,path}],uid);
+    return row;
+  }
   function toast(m) { if (window.toast) return window.toast(m); }
   var WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
   var MON = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
@@ -49,7 +119,7 @@
   function load() {
     var uid = C.me && C.me.id;
     S.loading = uid;
-    return Promise.all([api("/today/rop"),api("/tasks"),api("/today"),api("/today/rop/seen")]).then(async function ([d, active, day, seen]) {
+    return Promise.all([api("/today/rop"),api("/tasks"),api("/today"),api("/today/rop/seen"),direct("/today/rop/pending")]).then(async function ([d, active, day, seen, pending]) {
       d.contacts=(d.contacts||[]).filter(u=>!isTest(u.name));
       d.plan_changes=(d.plan_changes||[]).filter(x=>!isTest(x.user_name));
       d.available=await availability(d.today,day.assignable||[]).catch(()=>null);
@@ -58,6 +128,7 @@
       d.tasks = active.filter(t=>!isTest(t.author)).filter(t=>t.assignee_id===uid || (!t.assignee_id && t.assignee_pos==="sales"))
         .map(t=>({...t,...details.get(t.id),question:details.get(t.id)?.question || t.kind==="today_question"}))
         .sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999") || a.id-b.id);
+      remember(pending,uid);
       d.seen=seen;
       d.planRevision=await fingerprint([d.plan_changes,d.available]);
       await Promise.all(d.tasks.map(async t=>{t.revision=await fingerprint([t.title,t.note,t.due,t.author_id,t.reply_until]);}));
@@ -94,7 +165,7 @@
   }
   function act(kind, ref, extra) {
     var body = Object.assign({ kind: kind, ref: ref }, extra || {});
-    return api("/today/rop/act", body).then(function () { S.dlg = null; S.refuse = null; toast("Записано"); return reload(); },
+    return api("/today/rop/act", body).then(function () { S.dlg = null; S.refuse = null;  return reload(); },
       function (e) { toast(String(e && e.message || e)); });
   }
 
@@ -383,7 +454,7 @@
     }
     if (d.tract) { var a = d.tract.split("|"); act(a[0], a[1]); return; }
     if (d.trhelp) { act("help", (S.d.money[0] || {}).ref || "", { note: "помощь по оплате" }); return; }
-    if (d.trtdone) { api("/tasks/" + d.trtdone + "/done", {}).then(function () { toast("Готово"); reload(); }, function (er) { toast(String(er)); }); return; }
+    if (d.trtdone) { api("/tasks/" + d.trtdone + "/done", {}).then(function () { reload(); }, function (er) { toast(String(er)); }); return; }
     if (d.trcfg) {
       api("/today/rop/cfg", { call_goal: +document.getElementById("trCfgCalls").value || 16, week_goal: +document.getElementById("trCfgWeek").value || 300000, help_limit: +document.getElementById("trCfgHelp").value || 2 })
         .then(function () { toast("Настройки сохранены"); reload(); }, function (er) { toast(String(er && er.message || er)); });
