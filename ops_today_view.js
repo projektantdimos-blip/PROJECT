@@ -70,9 +70,9 @@ function th(cls,cols){return '<div class="'+cls+' th">'+cols.map(function(c){ret
 function dirH(t){var d=t.dir||'tz';return '<span class="dir '+d+'" data-tip="'+DIRTIP[d]+'">'+DIRN[d]+'</span>';}
 function doneForm(t){
   var e=ED||{};var acts=ACTS[t.dir||'tz'];
-  var h='<div class="fpart"><span class="sth'+(e.tried&&!e.a?' rq':'')+'">Что сделала *</span><span class="opts'+(e.tried&&!e.a?' need':'')+'">'+acts.map(function(a){return '<button type="button" class="op'+(e.a===a?' on':'')+'" data-da="'+a+'">'+a+'</button>';}).join('')+'</span></div>';
+  var h='<div class="fpart"><span class="sth'+(e.tried&&!e.a?' rq':'')+'">Что сделала *</span><span class="opts'+(e.tried&&!e.a?' need':'')+'">'+acts.map(function(a){return '<button type="button" class="op'+(e.a===a?' on':'')+'" data-da="'+a+'">'+(a==='Передала в проектирование'?'ТЗ готово':a)+'</button>';}).join('')+'</span></div>';
   if(TERM.indexOf(e.a)<0){
-    h+='<div class="fpart"><span class="sth'+(e.tried&&(!e.s||!e.d)?' rq':'')+'">Следующий шаг и дата *</span><input type="text" id="dns" value="'+esc(e.s!=null?e.s:'')+'" placeholder="Например: позвонить заказчику по ТЗ" aria-label="Следующий шаг"><span class="opts'+(e.tried&&!e.d?' need':'')+'">'+nextOpts().map(function(o){return '<button type="button" class="op'+(e.d===o[0]?' on':'')+'" data-dd="'+o[0]+'">'+o[1]+' <small>'+dm(o[0])+'</small></button>';}).join('')+'<input type="date" id="dnd" class="dti" min="'+T0+'" value="'+(e.d&&nextOpts().every(function(o){return o[0]!==e.d;})?e.d:'')+'" aria-label="Другая дата шага"></span></div>';
+    h+='<div class="fpart"><span class="sth'+(e.tried&&(!e.s||!e.d)?' rq':'')+'">Следующий шаг и дата *</span><input type="text" id="dns" value="'+esc(e.s!=null?e.s:'')+'" placeholder="Например: позвонить, узнать про оплату" aria-label="Следующий шаг"><span class="opts'+(e.tried&&!e.d?' need':'')+'">'+nextOpts().map(function(o){return '<button type="button" class="op'+(e.d===o[0]?' on':'')+'" data-dd="'+o[0]+'">'+o[1]+' <small>'+dm(o[0])+'</small></button>';}).join('')+'<input type="date" id="dnd" class="dti" min="'+T0+'" value="'+(e.d&&nextOpts().every(function(o){return o[0]!==e.d;})?e.d:'')+'" aria-label="Другая дата шага"></span></div>';
   } else h+='<div class="fpart"><span class="sb">'+(e.a==='Передала в проектирование'?'Откроется окно «ТЗ готово»: дата получения формы, дата передачи и комментарий.':e.a==='Получила замечания'?'Проект перейдёт на корректировку. Откроется новый раунд.':'Александр получит задачу выставить счёт на остаток.')+'</span></div>';
   h+='<div class="fbtn"><button type="button" class="b gr sm" data-dsave="'+t.key+'">Сохранить</button><button type="button" class="ex" data-dcancel>отмена</button></div>';
   return h;
@@ -107,35 +107,46 @@ function dueW(d){
   var w=tod?'сегодня':late?(n===1?'вчера':n+' р.д. назад'):(n===1?'завтра':'через '+n+' р.д.');
   return '<span class="dw '+(late?'late':tod?'tod':'')+'" title="'+dmw(d)+'">'+w+'</span>';
 }
-function projH(t){var r=t.r||{};return '<div class="pjl"><span class="pj">№'+esc((tz(t.p)||{}).number||t.p)+'</span>'+(t.noDir?'':dirH(t))+'</div>'+(r.cu?'<span class="cul">'+esc(r.cu)+' · '+esc(r.ob)+', '+esc(r.wk)+'</span>':'')+(allQ(t.p).length?'<button type="button" class="qcnt" data-qs="'+esc(t.p)+'">Вопросы по ТЗ · '+allQ(t.p).length+'</button>':'');}
+function projH(t){var r=t.r||{};return '<div class="pjl"><span class="pj">№'+esc((tz(t.p)||{}).number||t.p)+'</span>'+'</div>'+(r.cu?'<span class="cul">'+esc(r.cu)+' · '+esc(r.ob)+', '+esc(r.wk)+'</span>':'')+(allQ(t.p).length?'<button type="button" class="qcnt" data-qs="'+esc(t.p)+'">Вопросы по ТЗ · '+allQ(t.p).length+'</button>':'');}
+function whyChips(t){var c=[];if(t.due&&isLate(t.due))c.push(['stop','не сделано в срок']);(t.tags||[]).forEach(function(k,i){c.push([k,t.tagt[i]]);});if(t.from)c.push(['new','от '+t.from]);return c.length?'<span class="tags">'+c.map(function(x){return '<span class="tg '+x[0]+'">'+esc(x[1])+'</span>';}).join('')+'</span>':'';}
 function taskRow(t){
-  if(t.done)return '<div class="tk dn">'+typeCell('d-'+t.dir,DIRN[t.dir])+'<div>'+projH(t)+'</div><div><span class="what">✓ '+esc(t.done.a)+'</span></div><div><span class="rs t-n">'+(t.done.s?'Дальше: '+esc(t.done.s):(t.done.a==='Отметила «Работа сдана»'?'Дальше: Александр выставит счёт':'Дальше: у проектировщиков'))+'</span></div><div>'+(t.done.d?dueW(t.done.d):'<span class="sb">—</span>')+'</div><div><span class="sb">в итоге дня</span></div></div>';
+  if(t.done)return '<div class="tk dn">'+typeCell('d-'+t.dir,DIRN[t.dir],'task:'+t.key)+'<div>'+projH(t)+'</div><div><span class="what">✓ '+esc(t.done.a)+'</span></div><div><span class="rs t-n">'+(t.done.s?'Дальше: '+esc(t.done.s):(t.done.a==='Отметила «Работа сдана»'?'Дальше: Александр выставит счёт':'Дальше: у проектировщиков'))+'</span></div><div>'+(t.done.d?dueW(t.done.d):'<span class="sb">—</span>')+'</div><div><span class="sb">в итоге дня</span></div></div>';
   var op=ED&&ED.key===t.key,rs=reason(t);
   var details=(t.facts||[]).map(x=>x.join(': ')).join(' · ');
-  var h='<div class="tk'+(op?' ed':'')+'" title="'+esc(details)+'">'+typeCell('d-'+t.dir,DIRN[t.dir])+'<div>'+projH(t)+'</div><div><span class="what">'+esc(t.what)+'</span></div><div>'+(rs[1]?'<span class="rs t-'+rs[0]+'">'+esc(rs[1])+'</span>':'')+'</div><div>'+dueW(t.due)+'</div><div class="acts2"><button type="button" class="b bl sm" data-do="'+t.key+'" data-tip="Отметить, что сделали, и поставить следующий шаг с датой.">Сделано</button><button type="button" class="mvl" data-mv="'+t.key+'" data-tip="Новая дата и причина. Переносы видны в итоге дня.">перенести</button></div></div>';
+  var h='<div class="tk'+(op?' ed':'')+'" title="'+esc(details)+'">'+typeCell('d-'+t.dir,DIRN[t.dir],'task:'+t.key)+'<div>'+projH(t)+'</div><div><span class="what">'+esc(t.what)+'</span></div><div>'+whyChips(t)+(rs[1]?'<span class="rs t-'+rs[0]+'">'+esc(rs[1])+'</span>':'')+'</div><div>'+dueW(t.due)+'</div><div class="acts2"><button type="button" class="b bl sm" data-do="'+t.key+'" data-tip="Отметить, что сделали, и поставить следующий шаг с датой.">Сделано</button><button type="button" class="mvl" data-mv="'+t.key+'" data-tip="Новая дата и причина. Переносы видны в итоге дня.">перенести</button></div></div>';
   if(op)h+='<div class="tkf">'+(ED.mode==='move'?moveForm(t):doneForm(t))+'</div>';
   return h;
 }
-var TKH=['Тип','Проект','Что сделать','Почему сейчас','Когда сделать','Отметить'];
+var TKG={hot:['Тип','Проект','Что сделать','Почему горит','Когда сделать','Отметить'],tz:['Тип','Проект','Что сделать','Почему сейчас','Срок шага','Отметить'],cor:['Тип','Проект','Что сделать','Круг и причина','Срок','Отметить'],app:['Тип','Проект','Что сделать','Сколько ждём заказчика','Срок','Отметить'],hand:['Тип','Проект','Что сделать','Что будет дальше','Срок','Отметить'],done:['Тип','Проект','Что сделала','Что дальше','Следующий шаг','Итог']};
 function mins(hm){var a=hm.split(':');return +a[0]*60+(+a[1]);}
 function dur(m){if(m<60)return m+' мин';var h=Math.floor(m/60),r=m%60;return h+' ч'+(r?' '+r+' мин':'');}
-function typeCell(kind,label){return '<div><span class="tyc '+esc(kind)+'">'+esc(label)+'</span></div>';}
+function typeCell(kind,label,key){return '<div class="tyw" data-row-key="'+esc(key)+'"><span class="tyin"><span class="tyc '+esc(kind)+'">'+esc(label)+'</span></span></div>';}
 function incRow(x,i){
   var w=Math.max(0,NOWM-mins(x.t));
   var sub='Звонил в '+x.t+(x.p?' · проект №'+esc(x.p):' · проекта нет')+(x.tr&&!x.done?' · не дозвонилась в '+x.tr:'');
-  var h='<div class="crow'+(i%2?' z':'')+(x.done?' done':'')+'">'+typeCell('call','Звонок')+'<div><div class="ct"><span class="cnb'+(!x.done&&w>30?' late':'')+'">'+(i+1)+'</span><span class="ctx">'+esc(x.who)+' · '+esc(x.ph)+'</span></div><div class="cs">'+sub+'</div></div><div class="cago">'+(x.done?'<span class="sb">—</span>':'<span class="agop">'+dur(w)+' назад</span>')+'</div><div class="cbtns">';
+  var h='<div class="crow'+(i%2?' z':'')+(x.done?' done':'')+'">'+typeCell('call','Звонок','call:'+x.id)+'<div><div class="ct"><span class="cnb'+(!x.done&&w>30?' late':'')+'">'+(i+1)+'</span><span class="ctx">'+esc(x.who)+' · '+esc(x.ph)+'</span></div><div class="cs">'+sub+'</div></div><div class="cago">'+(x.done?'<span class="sb">—</span>':'<span class="agop">'+dur(w)+' назад</span>')+'</div><div class="cbtns">';
   if(x.done)h+='<span class="cres">'+esc(x.done)+'</span><button type="button" class="b ed2" data-incundo="'+esc(x.id)+'">Изменить</button>';
   else h+=(x.tr?'<span class="cres f">Не дозвонилась</span>':'')+'<button type="button" class="b pp" data-inc="'+esc(x.id)+'|ok" data-tip="Поговорили с заказчиком. Откроется окно: итог разговора и что дальше — решили сами или передать вопрос коллеге.">Перезвонила</button>'+(x.tr?'':'<button type="button" class="b rr" data-inc="'+esc(x.id)+'|fail" data-tip="Не взяли трубку. Звонок останется в списке, перезвоните ещё раз.">Не дозвонилась</button>')+'<button type="button" class="b pa" data-inc="'+esc(x.id)+'|toSasha" data-tip="Звонок по продажам: новый заказчик, цена, КП, оплата. Звонок уйдёт Александру в его «Пропущенные входящие», он перезвонит сам.">→ Александру</button>';
   return h+'</div></div>';
 }
 var FST=['Ждём ответ','Напомнила','Ответ получен','Передала заказчику'];
+const staffColors={иван:'#2f8f5b',александр:'#3b6596',дмитрий:'#5b84c4',яна:'#c2527f',оля:'#e07b16',ольга:'#e07b16',кристина:'#8a5cd6'};
+function staffAvatar(name){
+  const label=String(name||'').trim();
+  const words=label.toLowerCase().split(/\s+/);
+  const first=words.find(word=>Object.hasOwn(staffColors,word));
+  const palette=Object.values(staffColors);
+  const hash=Array.from(words.join(' ')).reduce((n,c)=>(n*31+c.codePointAt(0))>>>0,0);
+  const color=first?staffColors[first]:palette[hash%palette.length];
+  return '<span class="av" style="background:'+color+'">'+esc(label.charAt(0))+'</span>';
+}
 function fwdRow(f){
   var cl=f.state==='Передала заказчику';
-  return '<div class="fw'+(cl?' dn':'')+'">'+typeCell('qout','Вопрос от вас')+'<div><span class="whoto"><span class="av" style="background:'+(AVC[f.to]||'#6b7686')+'">'+esc(f.to[0])+'</span>'+esc(f.to)+'</span></div><div><span class="nm">'+esc(f.who)+'</span>'+(f.p?'<span class="ob">проект №'+esc(f.p)+'</span>':'')+'</div><div><span class="txt">'+esc(f.q)+'</span><span class="srcl">из: '+esc(f.src||'—')+'</span></div><div><span class="dt">'+(f.since===T0?'сегодня':dmw(f.since))+'</span><span class="sb">в '+f.st+'</span></div><div class="fstc">'+(cl?'<span class="fsp ok">✓ Передала заказчику</span>':f.ans?'<span class="fsp ans">Ответ получен</span><button type="button" class="b sm pp" data-fclose="'+f.id+'">Передала заказчику</button>':'<span class="fsp w">'+(f.rem?'Напомнила '+esc(f.rem):'Ждём ответ')+'</span>'+(f.rem||!f.canRemind?'':'<button type="button" class="b sm ghost" data-frem="'+f.id+'">Напомнить</button>'))+'</div><div>'+(f.ans?'<span class="ans">'+esc(f.ans)+'</span><span class="sb">'+esc(f.to)+' · '+esc(f.at||'')+'</span>':'<span class="sb">ответа пока нет</span>')+'</div></div>';
+  return '<div class="fw'+(cl?' dn':'')+'">'+typeCell('qout','Вопрос от вас','forward:'+f.id)+'<div><span class="whoto">'+staffAvatar(f.to)+''+esc(f.to)+'</span></div><div><span class="nm">'+esc(f.who)+'</span>'+(f.p?'<span class="ob">проект №'+esc(f.p)+'</span>':'')+'</div><div><span class="txt">'+esc(f.q)+'</span><span class="srcl">из: '+esc(f.src||'—')+'</span></div><div><span class="dt">'+(f.since===T0?'сегодня':dmw(f.since))+'</span><span class="sb">в '+f.st+'</span></div><div class="fstc">'+(cl?'<span class="fsp ok">✓ Передала заказчику</span>':f.ans?'<span class="fsp ans">Ответ получен</span><button type="button" class="b sm pp" data-fclose="'+f.id+'">Передала заказчику</button>':'<span class="fsp w">'+(f.rem?'Напомнила '+esc(f.rem):'Ждём ответ')+'</span>'+(f.rem||!f.canRemind?'':'<button type="button" class="b sm ghost" data-frem="'+f.id+'">Напомнить</button>'))+'</div><div>'+(f.ans?'<span class="ans">'+esc(f.ans)+'</span><span class="sb">'+esc(f.to)+' · '+esc(f.at||'')+'</span>':'<span class="sb">ответа пока нет</span>')+'</div></div>';
 }
 var TF='all',SUMOPEN=false;
 function waitM(f){var m=f.since===T0?NOWM-mins(f.st):(18*60-mins(f.st))+(NOWM-9*60)+(wd(pd(f.since),TODAY)-1)*540;return Math.max(0,m);}
-function myRow2(x){var me=x.from==='сама';if(x.visit && !x.ok)return '<div class="my2">'+typeCell('task','Выезд')+'<div>↗</div><div><a href="./index.html#/visits?v='+Number(x.visit)+'" target="_parent">'+esc(x.t)+'</a></div><div>Выезды</div><div>'+dueW(x.sd)+'</div></div>';return '<div class="my2'+(x.ok?' dn':'')+'">'+typeCell('task','Задача')+'<div><button type="button" class="cb'+(x.ok?' on':'')+'" data-my="'+x.id+'" aria-label="Отметить выполненной">'+(x.ok?'✓':'')+'</button></div><div><span class="mt">'+esc(x.t)+'</span>'+(x.isNew&&!x.ok?'<span class="newp">новая от коллеги</span>':'')+'</div><div>'+(me?'<span class="sb">я сама</span>':'<span class="whoto sm"><span class="av" style="background:'+(AVC[x.from]||'#6b7686')+'">'+esc(x.from[0])+'</span>'+esc(x.from)+'</span>')+'</div><div>'+dueW(x.sd)+'</div></div>';}
+function myRow2(x){var me=x.from==='сама';if(x.visit && !x.ok)return '<div class="my2">'+typeCell('task','Выезд','mine:'+x.id)+'<div>↗</div><div><a href="./index.html#/visits?v='+Number(x.visit)+'" target="_parent">'+esc(x.t)+'</a></div><div>Выезды</div><div>'+dueW(x.sd)+'</div></div>';return '<div class="my2'+(x.ok?' dn':'')+'">'+typeCell('task','Задача','mine:'+x.id)+'<div><button type="button" class="cb'+(x.ok?' on':'')+'" data-my="'+x.id+'" aria-label="Отметить выполненной">'+(x.ok?'✓':'')+'</button></div><div><span class="mt">'+esc(x.t)+'</span>'+(x.isNew&&!x.ok?'<span class="newp">новая от коллеги</span>':'')+'</div><div>'+(me?'<span class="sb">я сама</span>':'<span class="whoto sm">'+staffAvatar(x.from)+''+esc(x.from)+'</span>')+'</div><div>'+dueW(x.sd)+'</div></div>';}
 function renderToday(){
   var L=tasks(),open=L.filter(function(t){return !t.done;}),dn=L.filter(function(t){return t.done;});
   var b1=open.filter(function(t){return t.lvl===1;});
@@ -155,20 +166,26 @@ function renderToday(){
   var inbox = data.inbox || [];
   var dqO = incoming.concat(inbox);
   var dqB = th("dq", ["Тип", "Кто спросил", "Проект и тема", "Вопрос", "Сколько ждёт", "Что сделать"]);
-  dqB += inbox.map(q => '<div class="dq">' + typeCell("qin","Вопрос вам") + '<div>' + esc(q.author) +
-    '</div><div>' + esc(q.number || "—") + '</div><div>' + esc(q.title) + '</div><div>' + esc(q.note || ("Ждёт " + dur(Math.max(0, Math.floor((Date.now()/1000-q.created)/60))))) +
-    '</div><div><button type="button" class="b sm pp" title="Написать ответ коллеге. Ответ уйдёт ему в CRM." data-qreply="' + esc(q.id) + '">Ответить</button>' +
+  dqB += inbox.map(q => {
+    const role={designer:'проектировщик',design:'руководитель проектирования',sales:'руководитель отдела продаж',ops:'операционный менеджер',owner:'руководитель',acc:'бухгалтер',norm:'нормоконтролёр'}[q.author_role]||'';
+    const now=Date.parse(T0+'T'+data.time+':00+03:00');
+    const left=120-Math.max(0,Math.floor((now/1000-q.created)/60));
+    const status=q.status&&q.note?q.note:left<=0?'Просрочено на '+dur(-left):'Осталось '+dur(left);
+    const time=new Date(q.created*1000).toLocaleTimeString('ru-RU',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit'});
+    return '<div class="dq">'+typeCell('qin','Вопрос вам','inbox:'+q.id)+'<div><span class="whoto">'+staffAvatar(q.author)+''+esc(q.author)+'</span><span class="sb">'+esc(role)+'</span></div><div><span class="nm">'+(q.number?'№'+esc(q.number):'—')+'</span><span class="ob">'+esc(q.topic||(!q.status&&q.note)||'')+'</span></div><div><span class="txt qtx">'+esc(q.title)+'</span></div><div class="fstc"><span class="fsp '+(!q.status&&left<=30?'w':'ans')+'">'+esc(status)+'</span><span class="sb">Получен в '+esc(time)+'</span></div><div><div class="btns" style="flex-wrap:wrap"><button type="button" class="b sm pp" title="Написать ответ коллеге. Ответ уйдёт ему в CRM." data-qreply="' + esc(q.id) + '">Ответить</button>' +
     (!q.status ? '<button class="b sm ghost" data-qlater="'+esc(q.id)+'">отвечу до…</button>' : '') +
     (q.status !== "customer" ? '<button class="b sm pa" data-qcustomer="'+esc(q.id)+'" title="Нужно спросить заказчика. Человек увидит, что вопрос в работе, а у вас появится задача в «Мои задачи».">уточню у заказчика</button>' : '') +
-    (q.author_role !== "design" ? '<button class="b sm pi" data-qdesign="'+esc(q.id)+'" title="Вопрос про проектное решение или сроки отдела — его решает руководитель проектного отдела. Вопрос уйдёт ему, автор это увидит.">Передать руководителю</button>' : '') + '</div></div>').join("");
+    (q.author_role !== "design" ? '<button class="b sm pi" data-qdesign="'+esc(q.id)+'" title="Вопрос про проектное решение или сроки отдела — его решает руководитель проектного отдела. Вопрос уйдёт ему, автор это увидит.">Передать руководителю</button>' : '') + '</div></div></div>';
+  }).join('');
   dqB += incoming.map(function(t) {
     var question = t.q;
-    var html = '<div class="dq">' + typeCell("qin", "Вопрос вам") + '<div>' + esc(question.author || "Проектировщик") +
-      '</div><div>' + projH(t) + '</div><div>' + esc(question.text) + '</div><div>' + esc(question.date ? dmw(question.date) : "—") +
+    var html = '<div class="dq">' + typeCell("qin", "Вопрос вам","question:"+question.id) + '<div>' + esc(question.author || "Проектировщик") +
+      '</div><div>' + projH(t) + '</div><div><span class="txt qtx">' + esc(question.text) + '</span></div><div>' + esc(question.date ? dmw(question.date) : "—") +
       '</div><div><button type="button" class="b pp" data-do="' + esc(t.key) + '">Ответить</button></div></div>';
     if (ED && ED.key === t.key) html += '<div class="tkf">' + doneForm(t) + '</div>';
     return html;
   }).join("");
+  dqB += '<div class="foot2"><span class="sb">Проектировщики пишут вам напрямую — по ТЗ, данным и замечаниям заказчика. Александр спрашивает про ход проекта, корректировки и сдачу. Проектные решения и сроки — к Ивану. Спросить проектировщика сами можно кнопкой «+ Передать вопрос коллеге» в блоке «Вопросы от вас коллегам».</span></div>';
   h+='<div class="blk k-v"><div class="bh hv" data-tip="Коллеги — Оля, Кристина, Иван, Александр — задают вам вопросы задачей в CRM. Ответ уходит им в «Сегодня». Норма ответа — до 2 часов. Если нужно спросить заказчика — нажмите «уточню у заказчика»: человек увидит, что вопрос в работе."><span class="bt"><span class="hq">Вопросы вам от коллег</span><span class="ccnt">'+dqO.length+'</span></span><small>норма ответа до 2 часов</small></div><div class="tw2">'+dqB+'</div></div>';
   // Вопросы, переданные коллегам
   var col=th('fw',['Тип','Кому','Заказчик','Вопрос','Когда передала','Что сейчас','Ответ коллеги'])+FWD.map(fwdRow).join('')+'<div class="foot2"><button type="button" class="b sm ghost" id="addfw">+ Передать вопрос коллеге</button></div>';
@@ -177,12 +194,12 @@ function renderToday(){
   var byDue=function(x,y){return (x.due||'9')<(y.due||'9')?-1:((x.due||'9')>(y.due||'9')?1:0);};
   var U=b1.filter(t => !incoming.includes(t)).sort(byDue),D=dn;
   var GS={tz:'сбор ТЗ до 5 р.д.',cor:'замечания — в реестр в день получения',app:'ответ заказчика до 5 р.д.',hand:'после отметки Александр выставит счёт'};
-  var body=th('tk',TKH);
-  if(U.length)body+='<div class="gb r">Горит · '+U.length+'<small>вас ждут или срок прошёл</small></div>'+U.map(taskRow).join('');
+  var body='';
+  if(U.length)body+='<div class="gb r">Горит · '+U.length+'<small>вас ждут или срок прошёл</small></div>'+th('tk',TKG.hot)+U.map(taskRow).join('');
   ['tz','cor','app','hand'].forEach(function(k){var S=open.filter(function(t){return t.lvl!==1&&t.dir===k;}).sort(byDue);
-    if(S.length)body+='<div class="gb d-'+k+'" data-tip="'+esc(PROC[k].note)+'">'+PROC[k].t+' · '+S.length+'<small>'+GS[k]+'</small></div>'+S.map(function(t){t.noDir=true;return taskRow(t);}).join('');});
-  if(!open.length)body+='<div class="empty">На сегодня задач нет.</div>';
-  if(D.length)body+='<div class="gb gr">Уже сделано · '+D.length+'</div>'+D.map(taskRow).join('');
+    if(S.length)body+='<div class="gb d-'+k+'" data-tip="'+esc(PROC[k].note)+'">'+PROC[k].t+' · '+S.length+'<small>'+GS[k]+'</small></div>'+th('tk',TKG[k])+S.map(function(t){t.noDir=true;return taskRow(t);}).join('');});
+  if(open.length===incoming.length)body+='<div class="empty">На сегодня задач нет.</div>';
+  if(D.length)body+='<div class="gb gr">Уже сделано · '+D.length+'</div>'+th('tk',TKG.done)+D.map(taskRow).join('');
   h+='<div class="blk k-b"><div class="bh hb" data-tip="Задачи по проектам на сегодня. Сверху — то, что горит, из всех направлений. Ниже — по порядку: ТЗ, корректировки, согласование, сдача."><span class="bt"><span class="hq">Задачи по проектам</span></span><small>сверху то, что горит</small></div><div class="tw2">'+body+'</div></div>';
   // Мои задачи + Итог дня — две половинки
   var myO=MY.filter(function(x){return !x.ok;}).length,fromC=MY.filter(function(x){return x.from!=='сама'&&!x.ok;}).length,newC=MY.filter(function(x){return x.isNew&&!x.ok;}).length;
@@ -208,6 +225,7 @@ var THT={
  'my|Готово':'Нажмите, чтобы отметить задачу выполненной. Отметку можно отменить.','my|Задача':'Что сделать.','my|Кто поставил':'Вы сами или коллега.','my|Срок':'До какого дня.',
  'tom|Проект':'Номер и направление.','tom|Заказчик':'Заказчик и вид работ.','tom|Шаг':'Что запланировано на завтра.','tom|Дата':'Дата шага.'
 };
+Object.assign(THT,{'tk|Что сделать':'Конкретное действие: кому и о чём.','tk|Почему горит':'Почему задача наверху: вас ждут коллеги или срок шага уже прошёл.','tk|Почему сейчас':'Что происходит с ТЗ и почему шаг нужен сегодня.','tk|Круг и причина':'Какой круг корректировки и что нужно сделать по правилам.','tk|Сколько ждём заказчика':'Сколько проект у заказчика. Норма ответа — 5 р.д.','tk|Что будет дальше':'Что произойдёт после вашей отметки.','tk|Срок шага':'Когда нужно сделать шаг.','tk|Что сделала':'Что вы отметили сегодня.','tk|Что дальше':'Следующий шаг после вашего действия.','tk|Следующий шаг':'Дата следующего шага.','tk|Итог':'Записано в итог дня.'});
 var KTIP={'Мой день':'Сколько задач на сегодня уже сделано: задачи по проектам и ваши задачи.','ТЗ на сборе':'Все ТЗ, которые вы собираете. Норма — 5 р.д. с прихода из продаж. С 11-го р.д. ТЗ уходит на паузу.','Корректировки':'Корректировки в работе по реестру корректировок: сколько просрочено, по скольким нет ведомости от проектировщиков, сколько платных ждут решения Александра.','Согласование и сдача':'Проекты, отправленные заказчикам на согласование. Ответ — 5 р.д. Согласованные проекты нужно отметить «Работа сдана».'};
 function dayTotal(L,dn){
   var cnt=function(a){return dn.filter(function(t){return t.done.a===a;}).length;};
@@ -215,8 +233,9 @@ function dayTotal(L,dn){
   var tzL=L.filter(function(t){return t.dir==='tz';}),tzD=tzL.filter(function(t){return t.done;}).length;
   var fwN=FWD.filter(function(f){return f.since===T0;}).length,fwC=FWD.filter(function(f){return f.state==='Передала заказчику';}).length,pj=L.length;
   var rows=[
-   ['Пропущенные звонки разобраны',(self+pass)+' из '+INC.length],
+   ['Пропущенные звонки разобраны',INC.filter(x=>x.done).length+' из '+INC.length],
    ['Вопросы коллегам: передано · закрыто',fwN+' · '+fwC],
+   ['Ответила коллегам',(data.answered_today||0)+' из '+((data.answered_today||0)+(data.inbox||[]).length)],
    ['Задачи по проектам сделаны',dn.length+' из '+pj],
    ['Передано в проектирование',cnt('Передала в проектирование')],
    ['Отмечено «Работа сдана»',cnt('Отметила «Работа сдана»')],

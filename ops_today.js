@@ -1,6 +1,6 @@
 'use strict';
 var TODAY,WEEK,T0,NOWM,TZ=[],QS=[],COR=[],MY=[],FWD=[],INC=[],MSG=[],DONE=[],MV={},ED=null,MYF='all',movesToday=0;
-var URL_TZ='./index.html#/tz-registry',CORREG={},AVC={Иван:'#2f8f5b',Александр:'#d9824a',Дмитрий:'#5b84c4',Яна:'#c2527f'};
+var URL_TZ='./index.html#/tz-registry',CORREG={};
 const $=id=>document.getElementById(id);
 const preview=window.opsPreview;
 if(preview)URL_TZ='https://projektantdimos-blip.github.io/PROJECT/#/tz-registry';
@@ -19,20 +19,85 @@ function paint(d){
   $('h1').textContent='Сегодня, '+TODAY.toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'long'});
   $('person').textContent=d.name||'';
   $('view').innerHTML=renderToday();
-  document.querySelectorAll('.kpi').forEach(k=>k.title=KTIP[k.querySelector('.lb').textContent]||'');
-  document.querySelectorAll('[data-tip]').forEach(k=>k.title=k.dataset.tip.replace(/<[^>]+>/g,''));
-  document.querySelectorAll('.th').forEach(h=>Array.from(h.children).forEach(c=>c.title=THT[h.classList[0]+'|'+c.textContent]||c.textContent));
+  markNewRows(d);
+  document.querySelectorAll('.th > div').forEach(cell=>{
+    const label=cell.textContent.trim();
+    const tip=THT[cell.parentElement.classList[0]+'|'+label]||THT[label];
+    if(tip){cell.dataset.tip=tip;cell.classList.add('hq');cell.tabIndex=0;}
+  });
 }
+// Remember visible rows separately for each employee on this device.
+function markNewRows(d){
+  const storageKey='ds.ops.today.rows.'+(preview?'preview':(d.user_id||d.name));
+  let previous;
+  try{previous=JSON.parse(localStorage.getItem(storageKey));}catch{}
+  const state={...previous};
+  for(const row of document.querySelectorAll('#view .tyw')){
+    const line=row.parentElement;
+    const key=row.dataset.rowKey;
+    const fresh=previous&&Object.hasOwn(previous,key)?previous[key]:Boolean(previous||MY.some(x=>key==='mine:'+x.id&&x.isNew));
+    state[key]=fresh;
+    if(fresh){
+      const dot=document.createElement('span');dot.className='dot';
+      dot.dataset.tip='Новое с последнего просмотра. Нажмите на строку, чтобы убрать точку.';
+      row.querySelector('.tyin').prepend(dot);
+      line.addEventListener('click',()=>{dot.remove();state[key]=false;save();},{once:true,capture:true});
+    }
+  }
+  function save(){try{localStorage.setItem(storageKey,JSON.stringify(state));}catch{}}
+  save();
+}
+function showHint(event){
+  const el=event.target.closest('[data-tip],[title]'), box=$('tipb');
+  const hint=el&&(el.dataset.tip||el.title);
+  if(!hint){box.hidden=true;return;}
+  box.textContent=hint.replace(/<\/?b>/g,'');
+  box.hidden=false;
+  const r=el.getBoundingClientRect();
+  box.style.left=Math.max(8,Math.min(innerWidth-box.offsetWidth-8,r.left+(r.width-box.offsetWidth)/2))+'px';
+  box.style.top=(r.top>=box.offsetHeight+10?r.top-box.offsetHeight-6:r.bottom+6)+'px';
+}
+document.addEventListener('mouseover',showHint);
+document.addEventListener('focusin',showHint);
+for(const event of ['scroll','focusout','mouseleave'])document.addEventListener(event,()=>{$('tipb').hidden=true;},true);
 function msg(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(msg.timer);msg.timer=setTimeout(()=>$('toast').hidden=true,5000);}
 async function load(){try{paint(preview||await api('/today/ops'));}catch(e){$('view').textContent='Не удалось загрузить окно: '+e.message;}}
 function field(name,label,type='text',options=[],value='',required=true,placeholder=''){
-  const attrs=' name="'+name+'" placeholder="'+esc(placeholder)+'" '+(required?'required':'');
-  const input=options.length?'<select'+attrs+'>'+options.map(o=>{const [v,t]=Array.isArray(o)?o:[o,o];return '<option value="'+esc(v)+'">'+esc(t)+'</option>';}).join('')+'</select>':
+  const attrs=' name="'+name+'" placeholder="'+esc(placeholder)+'" '+(name==='due'?'min="'+T0+'" ':'')+(required?'required':'');
+  const input=(options.length||type==='')?'<select'+attrs+'>'+options.map(o=>{const [v,t]=Array.isArray(o)?o:[o,o];return '<option value="'+esc(v)+'">'+esc(t)+'</option>';}).join('')+'</select>':
     type==='textarea'?'<textarea'+attrs+'>'+esc(value)+'</textarea>':'<input'+attrs+' type="'+type+'" value="'+esc(value)+'">';
   return '<label class="fld"><span>'+esc(label).replace(/ \*$/,' <i>*</i>')+'</span>'+input+'</label>';
 }
+function addressee(name){
+  return ({Иван:'Ивану',Кристина:'Кристине',Оля:'Оле',Александр:'Александру',Дмитрий:'Дмитрию',Яна:'Яне'})[name]||name;
+}
+function questionContext(q){
+  return [q.number&&'№'+q.number,q.topic||(!q.status&&q.note),q.title].filter(Boolean).join(' · ');
+}
+function opsDialog(options){
+  return todayDialog({...options,setup(form){
+    const modal=form.closest('dialog');
+    modal.className='md ops-modal';
+    const header=form.querySelector('header'),footer=form.querySelector('footer');
+    header.className='mh';footer.className='mf';
+    const close=header.querySelector('button');
+    close.className='x';close.textContent='×';
+    const body=form.querySelector('.td-modal-body');
+    body.className='mb';
+    body.querySelector('[role="alert"]').className='err';
+    footer.querySelector('[data-dismiss]').className='b';
+    footer.querySelector('[type=submit]').className='b '+(options.title==='Вопрос или возврат по ТЗ'||options.submitLabel==='+ Добавить'?'p':'gr');
+    for(const pair of body.querySelectorAll('.pair'))pair.className='row2';
+    for(const group of body.querySelectorAll('fieldset.td-choice')){
+      group.className='fld ops-choice';
+      group.querySelector('.row2').className='opts';
+      for(const choice of group.querySelectorAll('label'))choice.className='op';
+    }
+    options.setup?.(form);
+  }});
+}
 function dialog(title,fields,fn,submitLabel="Сохранить",subtitle=""){
-  return todayDialog({role:"ops",title,fields,submitLabel,subtitle,onSubmit:fn});
+  return opsDialog({role:"ops",title,fields,submitLabel,subtitle,onSubmit:fn});
 }
 const people=()=>data.people.map(x=>[x.id,x.name]);
 async function change(body){
@@ -48,8 +113,8 @@ document.addEventListener('click',async e=>{
    const times=[["","выбрать"]];
    for(let m=720;m<=1140;m+=30)if(m>NOWM){const time=String(Math.floor(m/60)).padStart(2,"0")+":"+(m%60?"30":"00");times.push([time,"сегодня "+time]);}
    times.push(["+1 10:00","завтра 10:00"],["+1 12:00","завтра 12:00"]);
-   dialog("Отвечу позже · "+q.author,field("until","Отвечу до *","",times)+field("comment","Комментарий","textarea",[],"",false)+
-     '<div class="hint">'+esc(q.author)+' увидит срок и комментарий.</div>',v=>change({action:"question_later",id:q.id,...v}),"Сообщить срок",q.title);
+   dialog("Отвечу позже · "+addressee(q.author),field("until","Отвечу до *","",times)+field("comment","Комментарий","textarea",[],"",false,"Например: жду ответа заказчика, он обещал перезвонить до обеда")+
+     '<div class="aihint">'+esc(q.author)+' увидит срок и комментарий.</div>',v=>change({action:"question_later",id:q.id,...v}),"Сообщить срок",questionContext(q));
  }
  if(a.qcustomer)await change({action:'question_customer',id:+a.qcustomer});
  if(a.qdesign){
@@ -58,15 +123,15 @@ document.addEventListener('click',async e=>{
    else if(leads.length)dialog("Передать вопрос",field("to","Руководитель проектного отдела *","",[["","— выберите —"],...leads.map(u=>[u.id,u.name])]),v=>change({action:"question_design",id:+a.qdesign,to:Number(v.to)}),"Передать");
    else msg("Нет активных руководителей проектного отдела");
  }
- if(a.qreply)dialog('Ответ · '+(data.inbox.find(x=>x.id===Number(a.qreply))?.author||'коллега'),field('text','Ваш ответ *','textarea',[],'',true,'Например: заказчик просит ППКП в помещении охраны, 1 этаж'),async v=>{
+ if(a.qreply){const q=data.inbox.find(x=>x.id===Number(a.qreply));dialog('Ответ '+addressee(q.author),field('text','Ваш ответ *','textarea',[],'',true,'Например: заказчик просит ППКП в помещении охраны, 1 этаж')+'<span class="aihint">Ответ получит '+esc(q.author)+' в «Сегодня».</span>',async v=>{
    if(preview){msg('Предпросмотр на снимке CRM. Запись отключена.');return;}
    await api('/tasks/'+Number(a.qreply)+'/reply',{text:v.text});await load();
- },'Отправить ответ',(data.inbox.find(x=>x.id===Number(a.qreply))||{}).title);
+ },'Отправить ответ',questionContext(q));}
  if(a.myf){MYF=a.myf;paint(data);return;}
  if(a.goto){parent.location.hash='#/tz-registry';return;}
- if(b.id==='addmy'||b.id==='addmy2')dialog('Новая задача',field('title','Что сделать *','text',[],'',true,'Например: обновить реестр ТЗ')+'<div class="pair">'+field('due','Срок','date',[],T0)+field('requested_by','Кто поставил','',["сама",...new Set(data.people.map(u=>u.name))])+'</div>',v=>change({action:'mine',...v}),'Добавить','Попадёт в блок «Мои задачи». Если задачу поставил коллега, выберите кто.');
+ if(b.id==='addmy'||b.id==='addmy2')dialog('Новая задача',field('title','Что сделать *','text',[],'',true,'Например: обновить реестр ТЗ')+'<div class="pair">'+field('due','Срок','date',[],T0,false)+field('requested_by','Кто поставил','',["сама",...new Set(data.people.map(u=>u.name))])+'</div>',v=>change({action:'mine',...v}),'Добавить','Попадёт в блок «Мои задачи». Если задачу поставил коллега, выберите кто.');
  if(a.my){const t=MY.find(x=>x.id===+a.my);await change({action:'toggle',id:t.id,done:!t.ok});}
- if(b.id==='addfw')dialog('Передать вопрос коллеге','<div class="pair">'+field('source','Откуда','',['WhatsApp','Telegram','почта','другое'])+field('to','Кому','',people())+'</div>'+field('customer','Заказчик и проект','text',[],'',false,'Например: ИП Гордиенко, №368')+field('text','Вопрос *','textarea',[],'',true,'Вставьте текст сообщения или напишите суть одной строкой'),v=>change({action:'forward',...v}),'Передать','Вопрос появится у коллеги в «Сегодня» со сроком ответа до 2 часов, а у вас — в «Вопросы, переданные коллегам».');
+ if(b.id==='addfw')dialog('Передать вопрос коллеге','<div class="pair">'+field('source','Откуда','',['WhatsApp','Telegram','почта','другое'])+field('to','Кому','',people())+'</div>'+field('customer','Заказчик и проект','text',[],'',false,'Например: ИП Гордиенко, №368')+field('text','Вопрос *','textarea',[],'',true,'Вставьте текст сообщения или напишите суть одной строкой')+'<span class="aihint">Если вопрос пришёл в мессенджере, укажите заказчика и проект и вставьте текст сообщения.</span>',v=>change({action:'forward',...v}),'Передать','Вопрос появится у коллеги в «Сегодня» со сроком ответа до 2 часов, а у вас — в «Вопросы, переданные коллегам». Проектировщикам можно писать напрямую, например уточнить, что запросить у заказчика.');
  if(a.frem||a.fclose)await change({action:a.frem?'remind':'close',id:+(a.frem||a.fclose)});
  if(a.incundo)await change({action:'undo_call',call_id:a.incundo});
  if(a.inc){
@@ -81,13 +146,13 @@ document.addEventListener('click',async e=>{
    };
    if(what==='fail')await save({text:'Не дозвонилась'});
    else {
-     const choices=[['self','Решила сама'],...data.people.filter(p=>['design','sales','owner'].includes(p.position)).map(p=>[String(p.id),'Передать · '+p.name])];
-     todayDialog({role:'ops',title:'Перезвонила · '+call.who,subtitle:['Пропущенный в '+call.t,call.ph,call.p&&'проект №'+call.p].filter(Boolean).join(' · '),
-       fields:field('text','Итог разговора, суть вопроса *','textarea',[],call.ai||'')+'<div class="hint">'+(call.ai?'Подставлено из записи звонка. Проверьте и поправьте.':'Запишите итог разговора.')+'</div>'+
-         '<fieldset class="td-choice"><legend>Что дальше *</legend><div class="pair">'+choices.map(([v,t])=>'<label><input name="result" type="radio" required value="'+esc(v)+'">'+esc(t)+'</label>').join('')+'</div></fieldset><div class="hint" hidden data-forward-hint></div>',
+     const choices=[['self','Решила сама'],...data.people.filter(p=>['design','sales','owner'].includes(p.position)).map(p=>[String(p.id),'Передать '+addressee(p.name)])];
+     opsDialog({role:'ops',title:'Перезвонила · '+call.who,subtitle:['Пропущенный в '+call.t,call.ph,call.p&&'проект №'+call.p].filter(Boolean).join(' · '),
+       fields:field('text','Итог разговора, суть вопроса *','textarea',[],call.ai||'')+'<div class="aihint">'+(call.ai?'Подставлено из записи звонка. Проверьте и поправьте.':'Запишите итог разговора.')+'</div>'+
+         '<fieldset class="td-choice"><legend>Что дальше *</legend><div class="pair">'+choices.map(([v,t])=>'<label><input name="result" type="radio" required value="'+esc(v)+'">'+esc(t)+'</label>').join('')+'</div></fieldset><div class="aihint" hidden data-forward-hint></div>',
        setup(form){const hint=form.querySelector('[data-forward-hint]');
          function update(){const target=data.people.find(x=>String(x.id)===form.elements.result.value);hint.hidden=!target;
-           hint.textContent=target?'Вопрос появится в «Сегодня» у '+target.name+'. Срок ответа — до 2 часов.':'';}
+           hint.textContent=target?'Получатель: '+target.name+'. Вопрос появится в «Сегодня», срок ответа — до 2 часов.':'';}
          if(what==='toSasha'){const sales=data.people.filter(p=>p.position==='sales');if(sales.length===1)form.elements.result.value=String(sales[0].id);}
          form.onchange=update;update();},
        submitLabel:'Сохранить',onSubmit:v=>save({text:v.text,to:v.result==='self'?null:Number(v.result)})});
@@ -95,9 +160,9 @@ document.addEventListener('click',async e=>{
  }
  if(a.qs){
    const project=tz(+a.qs);if(!project)return;
-   todayDialog({role:"ops",title:"Вопросы по ТЗ · №"+project.number,subtitle:[project.cu,project.wk].filter(Boolean).join(" · "),
-     fields:allQ(project.p).map(q=>'<div class="fl"><b>'+esc(q.kind)+' · '+esc(q.item)+'</b><p>'+esc(q.text)+'</p><small>'+esc([q.date,q.why,q.lost?q.lost+" р.д.":""].filter(Boolean).join(" · "))+'</small><div>'+
-       (q.open?'<button type="button" data-closequestion="'+q.id+'">Закрыть: ответ дан</button>':esc(q.how||"Закрыт"))+'</div></div>').join(""),
+   opsDialog({role:"ops",title:"Вопросы по ТЗ · №"+project.number,subtitle:[project.cu,project.wk].filter(Boolean).join(" · "),
+     fields:allQ(project.p).map(q=>'<div class="fl"><b>'+esc(q.kind)+' · '+esc(q.item)+'</b>'+esc(q.text)+'<br><span class="sb">'+esc([dmw(q.date),q.why&&"почему пропустили: "+q.why,q.lost&&"потеряно "+q.lost+" р.д."].filter(Boolean).join(" · "))+'</span><div style="margin-top:6px">'+
+       (q.open?'<button type="button" class="b sm gr" data-closequestion="'+q.id+'">Закрыть: ответ дан</button>':esc(q.how||"Закрыт"))+'</div></div>').join(""),
      dismissLabel:"Готово",submitLabel:"+ Добавить",
      setup(form){form.onclick=async e=>{const id=e.target.dataset.closequestion;if(!id)return;if(preview){msg("Предпросмотр на тестовых данных");return;}
        try{await api("/tz-registry/"+project.p,{action:"close",question_id:Number(id)});await load();form.closest("dialog").close();}
@@ -108,7 +173,7 @@ document.addEventListener('click',async e=>{
    if(!TZ.length){msg('В реестре нет доступных проектов');return;}
    const kinds=['Возврат заказчику','Вопрос заказчика','Возврат от проектировщика','Вопрос проектировщика'];
    const reasons=['Не проверила по плану','Заказчик заполнил не всё, не заметила','Пункта нет в форме ТЗ','Изменилось у заказчика после передачи','Другое'];
-   todayDialog({role:'ops',title:'Вопрос или возврат по ТЗ',
+   opsDialog({role:'ops',title:'Вопрос или возврат по ТЗ',
      subtitle:'Попадёт в вопрос 2 пятничного отчёта. Вопрос проектировщика сразу встанет первым во вкладку «Сегодня».',
      fields:field('oid','Проект *','',TZ.map(r=>[r.p,'№'+r.number+' · '+r.cu+(r.wk?' · '+r.wk:'')]))+
        '<fieldset class="td-choice"><legend>Что произошло *</legend><div class="pair">'+kinds.map(k=>'<label><input type="radio" name="kind" required value="'+k+'">'+k+'</label>').join('')+'</div></fieldset>'+
@@ -143,7 +208,7 @@ document.addEventListener('click',async e=>{
      const checklist=preview?[]:(await api('/orders/'+t.p+'/tz')).items.filter(i=>!i.done);
      const checks=checklist.map(i=>'<label><input type="checkbox" name="check'+i.idx+'" required> '+esc(i.title)+'</label>').join('');
      const project=TZ.find(r=>r.p===t.p);
-     todayDialog({role:"ops",title:"ТЗ готово · №"+project.number,subtitle:[project.cu,project.wk,"на сборе "+daysOf(project)+" р.д."].filter(Boolean).join(" · "),
+     opsDialog({role:"ops",title:"ТЗ готово · №"+project.number,subtitle:[project.cu,project.wk,"на сборе "+daysOf(project)+" р.д."].filter(Boolean).join(" · "),
        fields:'<div class="pair">'+field('form','Форма ТЗ получена *','date',[],project.form||'')+field('handed_on','Передано','date',[],T0)+'</div>'+
          '<div class="hint">После сохранения задача уйдёт в «Занятость», в строку «Распределить». Руководитель проектного отдела назначит проектировщика — у исполнителя в «Сегодня» появится задача «Проверить ТЗ» (не позднее чем за 2 р.д. до старта).</div>'+
          field('comment','Комментарий','textarea',[],'',false,'Например: жду ответа заказчика, он обещал перезвонить до обеда')+checks,submitLabel:"ТЗ готово",
@@ -156,5 +221,5 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('ovl').replaceChildren();});
 load();
-if(!preview)setInterval(()=>{if(!document.hidden&&!busy&&!ED&&!$('ovl').children.length)load();},60000);
+if(!preview)setInterval(()=>{if(!document.hidden&&!busy&&!ED&&!document.querySelector('dialog[open]')&&!$('ovl').children.length)load();},60000);
 
