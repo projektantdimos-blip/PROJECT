@@ -348,16 +348,19 @@
     }
     return tiles.map(([tone, label, value, unit, count, text]) => '<div class="kpi" style="background:'+tone+'"><span class="lb">'+esc(label)+'</span><b>'+esc(value)+'</b><span class="ds">'+esc(text)+'</span><div class="gl"><span>'+esc(unit)+'</span><strong>'+esc(count)+'</strong></div></div>').join("");
   }
-  function render() {
-    renderUndo();
-    const rows = state.rows.filter(inRegister);
-    const inPeriod = rows.filter(period);
-    const shown = inPeriod.filter(r => match(r, state.filter));
+  function renderSummary(inPeriod, shown) {
     const filters = isPay ? filterPay : filterKp;
     $("rgFilters").innerHTML = filters.map(([key, label, bg, color]) => '<button type="button" class="ft'+(key === state.filter ? " on" : "")+
       '" data-action="filter" data-value="'+key+'" aria-pressed="'+(key === state.filter)+'" style="background:'+bg+';color:'+color+'">'+label+
       ' · '+inPeriod.filter(r => match(r, key)).length+'</button>').join("");
     $("rgKpis").innerHTML = kpis(inPeriod, shown);
+  }
+  function render() {
+    renderUndo();
+    const rows = state.rows.filter(inRegister);
+    const inPeriod = rows.filter(period);
+    const shown = inPeriod.filter(r => match(r, state.filter));
+    renderSummary(inPeriod, shown);
     let i = 0, markup = header();
     (isPay ? payGroups : kpGroups).forEach(([key, title, tone, help]) => {
       const group = shown.filter(r => (isPay ? payGroup(r) : kpGroup(r)) === key);
@@ -444,6 +447,37 @@
   }
   function edit(r, action, values, control) {
     return mutate("/commerce/registry/"+r.id, {action:action, ...values}, control);
+  }
+  async function editProbability(r, value, control) {
+    const previous = r.pay_prob;
+    control.disabled = true;
+    state.busy++;
+    renderUndo();
+    try {
+      await Promise.allSettled(noteWrites.values());
+      const result = await send("/commerce/registry/"+r.id, {action:"prob", text:value});
+      r.pay_prob = value;
+      state.undo = result.undo || state.undo;
+      if (state.filter === "noprob") render();
+      else {
+        const element = document.querySelector('[data-registry-row="'+r.id+'"]');
+        if (element) {
+          const rows = [...document.querySelectorAll('#rgTable [data-registry-row]')];
+          element.innerHTML = kpRow(r, rows.indexOf(element));
+        }
+        const inPeriod = state.rows.filter(inRegister).filter(period);
+        renderSummary(inPeriod, inPeriod.filter(row => match(row, state.filter)));
+      }
+      offerUndo(result);
+      status("Вероятность сохранена");
+    } catch (error) {
+      control.value = previous;
+      status(String(error), true);
+    } finally {
+      state.busy--;
+      control.disabled = false;
+      renderUndo();
+    }
   }
   function dialog(title, content, submit, wide = false) {
     const modal = $("rgModal");
@@ -653,7 +687,7 @@
     const probability = e.target.closest("[data-action=prob-select]");
     if (probability) {
       const r = state.rows.find(row => row.id === +probability.dataset.id);
-      if (r && state.editable) edit(r, "prob", {text:probability.value}, probability);
+      if (r && state.editable) editProbability(r, probability.value, probability);
       return;
     }
     const input = e.target.closest("[data-note]");

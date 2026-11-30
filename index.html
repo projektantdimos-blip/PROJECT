@@ -530,7 +530,21 @@ function renderTopNav(){
   if (window.__chatBadge) window.__chatBadge();
   if (window.MPBX && window.MPBX.badge) window.MPBX.badge();
   if (window.MPBC && window.MPBC.afterNav) window.MPBC.afterNav();
-}function globalRouter(){
+}
+var lazyModules = {};
+function lazyScript(key, src){
+  if (lazyModules[key]) return lazyModules[key];
+  lazyModules[key] = new Promise(function(resolve, reject){
+    var script = document.createElement("script");
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = function(){ delete lazyModules[key]; reject(new Error("Не удалось загрузить модуль: " + src)); };
+    document.head.appendChild(script);
+  });
+  return lazyModules[key];
+}
+function lazyError(e){ console.error(e); if (window.DS && DS._ctx && DS._ctx.toast) DS._ctx.toast(String(e && e.message || e)); }
+function globalRouter(){
   if (!location.hash || location.hash === "#") history.replaceState(null, "", location.pathname + location.search + "#/today");      // приложение открывается на «Сегодня»
   if (location.hash.indexOf("#/dash") === 0) { location.hash = "#/"; return; }       // старые ссылки на «Обзор» ведут в «Задачи»
   var legacyLead = /^#\/kpreg\/lead\/(\d+)\/?$/.exec(location.hash);
@@ -561,7 +575,7 @@ function renderTopNav(){
   } else if (dsPosition() && window.DS && registry.dataset.view !== frameKey) {
     var frame = document.createElement("iframe");
     frame.title = view === "kp" ? "Реестр КП" : "Реестр оплат";
-    frame.src = "commerce_registry.html?v=20261128p&view=" + view + (target ? "&target=" + target.replace("/", "%2F") : "");
+    frame.src = "commerce_registry.html?v=20261130speed2&view=" + view + (target ? "&target=" + target.replace("/", "%2F") : "");
     frame.style.cssText = "display:block;border:0;width:100%;height:100dvh";
     registry.dataset.view = frameKey;
     registry.replaceChildren(frame);
@@ -612,13 +626,13 @@ function renderTopNav(){
   document.getElementById("stats-app").style.display = (sec === "stats") ? "block" : "none";
   if (sec === "report" && window.DS) DS.mount("report", document.getElementById("report-app"));
   if (sec === "stats" && window.DS) DS.mount("stats", document.getElementById("stats-app"));
-  if (sec === "clients" && window.DS) DS.mount("cust", document.getElementById("clients-app"));
+  if (sec === "clients") lazyScript("chatpanel", "chatpanel.js?v=20261128n").then(function(){ if (window.DS && sectionForHash(location.hash) === sec) DS.mount("cust", document.getElementById("clients-app")); }).catch(lazyError);
   document.getElementById("price-app").style.display = (sec === "price") ? "block" : "none";
   document.getElementById("scripts-app").style.display = (sec === "scripts") ? "block" : "none";
   if (sec === "scripts" && window.DS) DS.mount("scripts", document.getElementById("scripts-app"));
   if (sec === "price" && window.DS) DS.mount("price", document.getElementById("price-app"));
-  if ((sec === "team" || sec === "log" || sec === "me") && window.MPBT && window.MPBT.render) window.MPBT.render(sec);
-  if ((sec === "chat" || sec === "mail") && window.__subRouters && window.__subRouters.chat) window.__subRouters.chat();
+  if (sec === "team" || sec === "log" || sec === "me") lazyScript("team", "team.js?v=20261125a").then(function(){ if (sectionForHash(location.hash) === sec && window.MPBT && MPBT.render) MPBT.render(sec); }).catch(lazyError);
+  if (sec === "chat" || sec === "mail") Promise.all([lazyScript("chat", "chat.js?v=20261125a"), lazyScript("chatpanel", "chatpanel.js?v=20261128n")]).then(function(){ if (sectionForHash(location.hash) === sec && window.__subRouters && __subRouters.chat) __subRouters.chat(); }).catch(lazyError);
   if (sec === "kpreg") { if (window.DS) DS.mount("kp", document.getElementById("kpreg-app")); }
   else if (sec === "tasks") { tasksRouter(); }
 }
@@ -641,7 +655,6 @@ globalRouter();
 </style>
 <script src="noautofill.js?v=20261125a"></script>
 <script src="sound.js?v=20261125a"></script>
-<script src="chat.js?v=20261125a"></script>
 <button id="apiGear" title="Настройки подключения" aria-label="Настройки">⚙</button>
 <div id="apiModal"><div class="box">
   <h2>Подключение к серверу CRM</h2>
@@ -711,10 +724,8 @@ globalRouter();
 <script src="crm.js?v=20261130speed1"></script>
 <script src="download.js?v=20261125a"></script>
 <script src="extras.js?v=20261128n"></script>
-<script src="team.js?v=20261125a"></script>
 <script src="teamsearch.js?v=20261125a"></script>
 <script src="ai.js?v=20261125a"></script>
-<script src="chatpanel.js?v=20261128n"></script>
 <script src="ds.js?v=20261128p"></script>
 <script src="ds_cust.js?v=20261125a"></script>
 <script src="ds_risk.js?v=20261125a"></script>
