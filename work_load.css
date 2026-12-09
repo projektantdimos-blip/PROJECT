@@ -269,6 +269,14 @@ body.wl-drg .ds .ldpop{opacity:.15;pointer-events:none}
 .ds .wl-ld-c.personal-off { background: var(--wl-off-load) }
 .ds .wlb { align-self: start; height: 44px; margin: 23px 3px 0; padding: 0 8px; border-radius: 8px; gap: 2px }
 .ds .wlb.work { background: var(--wl-blue) }
+.ds .wlb.wl-approval, .ds .wl-dot.wl-approval-dot { background: #28774c; color: #fff }
+.ds .wlb.wl-handoff { overflow: clip }
+.ds .wlb.wl-handoff > b, .ds .wlb.wl-handoff > small {
+  position: sticky; left: calc(var(--wl-name-width) + 6px); align-self: flex-start; max-width: 100%;
+}
+.ds .wlb.wl-approval { height: auto; min-height: 44px; padding: 3px 5px }
+.ds .wlb.wl-approval > small { white-space: normal; overflow-wrap: anywhere; line-height: 1.1 }
+.ds .wlb.wl-approval .wlb-num { color: #1d5938; background: #f0fff2 }
 .ds .wlb.fix { background: var(--wl-orange); color: #201408 }
 .ds .wlb.plan { border: 1px solid #6c9bd7; background: #d3e2fa; color: #163a75 }
 .ds .wlb.plan .wl-ready { color: #205186 }

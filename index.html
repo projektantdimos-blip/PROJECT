@@ -278,7 +278,7 @@ textarea{resize:vertical;min-height:64px}
 <link rel="stylesheet" href="min/ds.min.css?v=20261130min1">
 <link rel="stylesheet" href="today.css?v=20261125a">
 <link rel="stylesheet" href="today_rop.css?v=20261125b">
-<link rel="stylesheet" href="work_load.css?v=20261126q">
+<link rel="stylesheet" href="work_load.css?v=20261209loadapproval">
 <link rel="stylesheet" href="min/report_sales.min.css?v=20261130min1">
 <link rel="stylesheet" href="friday_tables.css?v=20261127d">
 <script defer src="today_hints.js?v=20261130ops13"></script><link rel="stylesheet" href="today_dialog.css?v=20261129dialogs8"><script src="today_dialog.js?v=20261129dialogs8"></script></head>
@@ -420,8 +420,8 @@ var DS_HIDDEN = ["tz"];
 var DS_WORK = true;
 var DS_WORK_OPEN = { design: ["flow"], designer: ["flow"], acc: ["flow","visits"], norm: ["flow","visits"] };      /* «Как работаем» и «Выезды» — всем ролям (только при DS_WORK) */
 var DS_WORK_OWN = { designer: 1, acc: 1 };      /* «Мои проекты» / «Закрытие» остаются отдельным пунктом (#/), «Работа → Конвейер» у них — #/conv (тот же экран) */
-var DS_WORK_NOMY = { owner: 1, ops: 1, design: 1 };
-var DS_WORK_NOCALL = { owner: 1 };      /* без «Звонка» в нижнем меню телефона (у руководителя нет телефонии; calls.js); набор номера на ПК не трогаем */      /* «Мои задачи» убраны из меню — они на «Сегодня»; у Ивана вместе с вкладкой «План на неделю» */
+var DS_WORK_NOMY = { owner: 1, ops: 1 };
+var DS_WORK_NOCALL = { owner: 1 };      /* без «Звонка» в нижнем меню телефона (у руководителя нет телефонии; calls.js); набор номера на ПК не трогаем */
 function dsAllowed(sec){
   if (DS_HIDDEN.indexOf(sec) >= 0) return false;
   var p = dsPosition();
@@ -460,10 +460,10 @@ function renderTopNav(){
   var ws = DS_WORK ? dsWorkSubs() : [], wcur = DS_WORK ? dsWorkSub() : "";
   if (wcur) pa = "work";
   var workNav = !DS_WORK
-    ? lab("Заказы", ["flow","tasks","tz-registry","cal","visits","risk","my","report"]) + b("#/flow","flow","Конвейер",pa==="flow","flow") + b("#/","tasks",pos==="designer"?"Мои проекты":pos==="acc"?"Закрытие":"Задачи",pa==="tasks","tasks") + b("#/tz-registry","list","Реестр ТЗ",pa==="tz-registry","tz-registry") + b("#/cal","cal","Занятость",pa==="cal","cal") + b("#/visits","pin","Выезды",pa==="visits","visits") + b("#/risk","flame","Просрочено и зависло",pa==="risk","risk") + b("#/my","bell",pos==="designer"?"План на неделю":"Мои задачи",pa==="my","my") + b("#/report","list","Пятничный созвон",pa==="report","report")
+    ? lab("Заказы", ["flow","tasks","tz-registry","cal","visits","risk","my","report"]) + b("#/flow","flow","Конвейер",pa==="flow","flow") + b("#/","tasks",pos==="designer"?"Мои проекты":pos==="acc"?"Закрытие":"Задачи",pa==="tasks","tasks") + b("#/tz-registry","list","Реестр ТЗ",pa==="tz-registry","tz-registry") + b("#/cal","cal","Занятость",pa==="cal","cal") + b("#/visits","pin","Выезды",pa==="visits","visits") + b("#/risk","flame","Просрочено и зависло",pa==="risk","risk") + b("#/my","bell",(pos==="designer"||pos==="design")?"План на неделю":"Мои задачи",pa==="my","my") + b("#/report","list","Пятничный созвон",pa==="report","report")
     : lab("Заказы", ["today","report"]) + b("#/today","sun","Сегодня",pa==="today","today")
       + (DS_WORK_OWN[pos] ? b("#/","tasks",pos==="designer"?"Мои проекты":"Закрытие",pa==="tasks","tasks") : "")
-      + (DS_WORK_NOMY[pos] ? "" : b("#/my","bell",pos==="designer"?"План на неделю":"Мои задачи",pa==="my","my"))
+      + (DS_WORK_NOMY[pos] ? "" : b("#/my","bell",(pos==="designer"||pos==="design")?"План на неделю":"Мои задачи",pa==="my","my"))
       + (ws.length ? '<button data-goto="'+ws[0][1]+'" class="'+(pa==="work"?"active":"")+'">'+icon("tasks")+'<span>Заказы</span></button>'
           + (pa==="work" && ws.length > 1 ? '<div class="sub">'+ws.map(function(x){ return '<button data-goto="'+x[1]+'" class="'+(wcur===x[0]?"active":"")+'">'+icon(x[2])+'<span>'+x[3]+'</span></button>'; }).join("")+'</div>' : "") : "") + b("#/report","list","Пятничный созвон",pa==="report","report");
   var navHtml =
@@ -491,7 +491,7 @@ function renderTopNav(){
      Порядок важности; что не поместилось — в «Ещё» (там же «Сегодня» и «Скрипты»). «Чаты команды» важнее «Чатов» (решение владельца 15.11):
      у кого есть «Звонок», внизу остаются «Чаты команды» со счётчиком, «Чаты» — в «Ещё». */
   var bnAll = [["today","#/today","sun","Сегодня"], ["tasks","#/","tasks",pos==="designer"?"Проекты":pos==="acc"?"Закрытие":"Задачи"], ["team","#/team","team","Чаты команды"],
-               ["chat","#/chat","chat","Чаты"], ["my","#/my","bell",pos==="designer"?"План":"Мои"], ["mail","#/mail","mail","Почта"]];
+               ["chat","#/chat","chat","Чаты"], ["my","#/my","bell",(pos==="designer"||pos==="design")?"План":"Мои"], ["mail","#/mail","mail","Почта"]];
   if (DS_WORK) {
     /* Ч0 (решения владельца 15.11): у руководителя — «Сегодня · Чаты команды · Чаты» + «Ещё», без «Звонка» (у руководителя нет телефонии);
        «Заказы», «Заказчики», «Коммерция» — в «Ещё». У остальных — как выложено 15.11, только «Задачи» → «Работа» на том же месте;
@@ -589,7 +589,7 @@ function globalRouter(){
   if (sec === "kpc" && window.DS) DS.mount("kpc", document.getElementById("kpc-app"));
   document.getElementById("cal-app").style.display = (sec === "cal") ? "block" : "none";
   document.getElementById("my-app").style.display = (sec === "my") ? "block" : "none";
-  var myDs = ["designer","design","norm"].indexOf(dsPosition()) >= 0 && !(DS_WORK && dsPosition() === "design");      /* «Мои задачи» из ds.js с вкладкой «Мои напоминания»; у Ивана при DS_WORK «План на неделю» убран — только напоминания, как у руководителя */
+  var myDs = ["designer","design","norm"].indexOf(dsPosition()) >= 0;
   if (window.DSRemind) DSRemind.tabsVisible(sec === "my" && myDs);
   if (sec === "cal" && window.DS) DS.mount("load", document.getElementById("cal-app"));
   else if (sec === "my" && window.DS && myDs) { if (window.DSRemind) DSRemind.designerMy(); else DS.mount("week", document.getElementById("my-app")); }
@@ -728,15 +728,15 @@ globalRouter();
 <script src="extras.js?v=20261128n"></script>
 <script src="teamsearch.js?v=20261125a"></script>
 <script src="ai.js?v=20261125a"></script>
-<script src="min/ds.min.js?v=20261130min1"></script>
+<script src="min/ds.min.js?v=20261209weekfiles"></script>
 <script src="ds_cust.js?v=20261125a"></script>
-<script src="ds_risk.js?v=20261125a"></script>
+<script src="ds_risk.js?v=20261209workflow1"></script>
 <script src="ds_tasks.js?v=20261128n"></script>
 <script src="ds_friday.js?v=20261130speed1"></script>
 <script src="ds_price.js?v=20261125a"></script>
 <script src="ds_orders_reg.js?v=20261125a"></script>
 <script src="ds_contract.js?v=20261125a"></script>
-<script src="work_load.js?v=20261130hours"></script>
+<script src="work_load.js?v=20261209loadapproval"></script>
 <script src="work_conv.js?v=20261128n"></script>
 <script src="work_how.js?v=20261125a"></script>
 <script src="stats.js?v=20261128n"></script>
@@ -746,8 +746,8 @@ globalRouter();
 <script src="remind.js?v=20261125a"></script>
 <link rel="stylesheet" href="today_sales.css?v=20261130update">
 <script src="ds_today_rop.js?v=20261130update"></script>
-<link rel="stylesheet" href="today_roles.css?v=20261130well">
-<script src="min/today.min.js?v=20261130ops13"></script>
+<link rel="stylesheet" href="today_roles.css?v=20261209loadapproval">
+<script src="min/today.min.js?v=20261209weekfiles"></script>
 <script>
 (function(){
   var KEY = "ds_theme", t = "light";

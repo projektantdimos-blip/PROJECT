@@ -318,8 +318,8 @@
     if (!list || !list.length) return afterReturns || "";
     var groups = new Map();
     list.forEach(function(p) {
-      var canStart=p.stage==="В проектировании" && p.executor_id===C.me.id && !p.started && p.plan_start && p.plan_start<=d.date;
-      var title = canStart ? "Начать работу" : p.stage === "Корректировка" ? "Вернули на доработку" : p.stage === "Проверка" ? "Ждут проверки" : p.stage === "В проектировании" ? "В работе" : p.stage === "Пауза" ? "На паузе" : p.stage;
+      var canStart=(p.stage==="В проектировании" || p.fix?.manual) && p.executor_id===C.me.id && !p.started && p.plan_start && p.plan_start<=d.date;
+      var title = canStart ? "Начать работу" : p.fix?.manual ? (p.started ? "Корректировки в работе" : "Запланированные корректировки") : p.stage === "Корректировка" ? "Вернули на доработку" : p.stage === "Проверка" ? "Ждут проверки" : p.stage === "В проектировании" ? "В работе" : p.stage === "Пауза" ? "На паузе" : p.stage;
       if (!groups.has(title)) groups.set(title, []);
       groups.get(title).push(p);
     });
@@ -330,7 +330,7 @@
       if(title==="tz-checks")return afterReturns;
       var projects = groups.get(title);
       var rows=projects.map(function(p) {
-        var sections = (p.parts || []).map(function(x) {
+        var sections = p.fix?.manual ? "Корректировка №"+E(p.fix.n) : (p.parts || []).map(function(x) {
           var id = (p.section_ids || {})[x.name];
           if (p.stage !== "В проектировании" || id == null) return E(x.name) + (x.done ? " ✓" : "");
           return btn(E(x.name) + (x.done ? " ✓" : ""), 'data-tdsection="' + E(p.id) + '" data-round="' + E(id) +
@@ -344,7 +344,7 @@
           status+="<br>"+(ready===p.fix.sheet.length?"Ведомость заполнена":"Ведомость: исправлено "+ready+" из "+p.fix.sheet.length);
         }
         return [p.fix?"Корректировка":"Проект","№"+E(p.number)+"<br>"+E(p.object||""),sections||"—",due||"—",status,
-          (title==="Начать работу" ? btn("Взять в работу",'data-tdstart="'+p.id+'"',"primary") : "")+(p.fix?.rid ? btn("Ведомость замечаний",'data-tdsheet="'+p.id+'"') : "")+((p.stage==="В проектировании"||p.fix) && (d.question_contacts||[]).some(u=>u.position==="design") ? btn("попросить перенос",'data-tdshiftrequest="'+p.id+'"') : "")+(title==="В работе" && p.executor_id===C.me.id ? btn("Сдать на проверку",'data-tdstage="'+p.id+'" data-to="Проверка"'+((p.parts||[]).every(part=>part.done)?"":' disabled title="Сначала отметьте все разделы готовыми"'),"primary") : "")+btn("Открыть",'data-tdorder="'+p.id+'"')];
+          (title==="Начать работу" ? btn("Взять в работу",'data-tdstart="'+p.id+'"',"primary") : "")+(p.fix?.rid ? btn("Ведомость замечаний",'data-tdsheet="'+p.id+'"') : "")+((p.stage==="В проектировании"||p.fix) && (d.question_contacts||[]).some(u=>u.position==="design") ? btn("попросить перенос",'data-tdshiftrequest="'+p.id+'"') : "")+(p.fix?.manual && p.started ? btn("Сдать на проверку",'data-tdstage="'+p.id+'" data-to="Проверка"',"primary") : "")+(title==="В работе" && p.executor_id===C.me.id ? btn("Сдать на проверку",'data-tdstage="'+p.id+'" data-to="Проверка"'+((p.parts||[]).every(part=>part.done)?"":' disabled title="Сначала отметьте все разделы готовыми"'),"primary") : "")+btn("Открыть",'data-tdorder="'+p.id+'"')];
       });
       return panel("myp-"+title,E(title),rows.length,projectTable(["Тип","Проект",title==="В работе"?"Разделы · нажмите готовый":"Разделы","Срок","Статус","Что сделать"],rows));
     }).join("");
@@ -467,6 +467,8 @@
     // Д4: распределённым — пометка «распределено ДД.ММ — переведите» и «→ В проектирование»; плановое начало прошло — красным (правило ready_thu, Г-11)
     var canStart = d.pos === "design" || d.pos === "owner", anyAs = false;
     if (b.ready && b.ready.length) h += panel("ready", d.pos==="design"?"Распределить в «Занятости»":"Готово к проектированию", b.ready.length, cap("ready", b.ready.map(function (o) {
+      if(o.fix_n) return row(dot("warn"), "Корректировка №"+E(o.fix_n)+" · заказ №"+E(o.number), E(o.object), "",
+        btn("Распределить", 'data-tdhash="#/cal"', "primary"));
       var as = !!o.executor_id, late = as && o.plan_start && left(o.plan_start) < 0;
       if (as) anyAs = true;
       return row(dot(late ? "bad" : as ? "ok" : "warn"), "№" + E(o.number) + " · " + E(o.object || "") + (o.urgent ? tag("срочно", "bad") : "") + (as ? tag("распределено" + (o.assigned ? " " + dm(o.assigned) : "") + " — переведите", "warn") : ""),
@@ -915,6 +917,7 @@
           submitLabel:"Вернуть на доработку",onSubmit:async v=>{await api("/orders/"+project.id+"/stage",{stage:d.to,...v});await reload();}});return;
       }
     }
+    if (d.tdstage && d.to === "На согласовании" && S.d.pos === "design" && !window.confirm("Подтвердите проверку: все исходные данные проекта есть на сервере, файлы DWG и PDF открываются и соответствуют ТЗ. Передать на согласование?")) return;
     if (d.tdstage) { busy(t, api("/orders/" + d.tdstage + "/stage", { stage: d.to }).then(function () { toast("Переведено: " + d.to); })); return; }
     if (d.tdact) { var ab = {}; ab[d.f] = true; busy(t, api("/orders/" + d.tdact + "/act", ab).then(function () { toast(d.f === "sent" ? "Акт отмечен отправленным" : "Акт отмечен подписанным"); })); return; }
     if (d.tdtouch) { T.touch(kpById(S.d || {}, d.tdtouch)); return; }

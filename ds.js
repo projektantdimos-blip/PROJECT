@@ -47,7 +47,12 @@
   function pos() { return (C && C.me && (C.me.position || (C.me.role === "admin" ? "owner" : ""))) || ""; }
   /* должность в проектах: нормативный специалист с признаком «Исполнитель» работает со своими проектами как проектировщик */
   function projPos() { var p = pos(); return p === "norm" && C.me.executor ? "designer" : p; }
-  function api(path, body) { return C.call("/../ds" + path, body ? { body: body } : {}); }
+  DS.confirmProjectFiles = function () { return window.confirm("Подтвердите проверку: все исходные данные проекта есть на сервере, файлы DWG и PDF открываются и соответствуют ТЗ. Передать на согласование?"); };
+  function api(path, body) {
+    if (body && body.stage === "На согласовании" && pos() === "design" && /^\/orders\/\d+\/(stage|edit)$/.test(path)
+        && find(Number(path.split("/")[2]))?.stage !== body.stage && !DS.confirmProjectFiles())
+      return Promise.reject(new Error("Передача отменена"));
+    return C.call("/../ds" + path, body ? { body: body } : {}); }
   DS.commerceApi = api;
   DS.tzRegistryApi = api;
   DS.commerceOpen = function (row) {
@@ -114,6 +119,14 @@
   /* Задачи, настройки роли, заказчики и сотрудники — одним залпом (раньше заказчики и сотрудники ждали настроек роли).
      Роль берётся из входа или запомненная с прошлого раза; если она неизвестна или сменилась — догружаем после настроек. */
   function load() {
+    var core = loadCrmData();
+    if (!S.mount || S.mount.kind !== "load") return core;
+    if (S.wl) S.wl.daysKey = "";
+    var jobs = [core, api(window.DS_WORK ? "/load/history?calendar=true" : "/load/history").then(function (r) { S.lh = r; }, function () { S.lh = []; })];
+    if (pos() === "designer") jobs.push(api("/load").then(function (r) { S.lo = r; }, function () { S.lo = []; }));
+    return Promise.all(jobs);
+  }
+  function loadCrmData() {
     if (BOOT && BOOT.load) return BOOT.load;
     S.err = "";
     var p0 = pos() || lastPos(), extra = [];
@@ -215,14 +228,12 @@
     S.mounting = key;
     if (S.orders == null) { el.innerHTML = '<div class="ds dspage"><div class="loading">Загружаю…</div></div>'; }
     // всё, что нужно экрану, — одновременно (раньше цепочкой: задачи → КП → комментарии…); черновик договора ждёт только список КП
-    var jobs = [S.orders == null ? load() : null], add = function (f) { jobs.push(f()); };
+    var jobs = [S.orders == null || kind === "load" ? load() : null], add = function (f) { jobs.push(f()); };
     if (kind === "tasks" && KP_POS.indexOf(pos()) >= 0) add(loadKp);
     if (kind === "tasks") add(loadComments);
     if (kind === "week" && pos() !== "norm") add(loadWeek);
     if (kind === "scripts") add(loadScripts);
     if (kind === "risk") add(loadRisk);
-    if (kind === "load") add(function () { return api("/load/history").then(function (r) { S.lh = r; }, function () { S.lh = []; }); });      // кто что делал раньше
-    if (kind === "load" && pos() === "designer") add(function () { return api("/load").then(function (r) { S.lo = r; }, function () { S.lo = []; }); });
     if (kind === "kp" || kind === "kpc") add(loadKp);
     if (kind === "contract") add(function () { return loadKp().then(loadContractDraft); });
     if (kind === "price" || kind === "kpc" || kind === "contract") add(loadPrice);
@@ -759,7 +770,7 @@
       + pzRow
       + '<label class="tm-l">Стадия' + (pz ? ' <small style="font-weight:400;color:var(--muted)">· задача на паузе: сначала «Вернуть»</small>' : "") + '</label><div class="tm-chips">' + stages.filter(function (s) { return s !== PAUSE; }).map(function (s) {
         return '<button type="button" class="tmchip ' + (s === (pz ? srv.pause_from : o.stage) ? "on" : "") + '" data-tmstage="' + E(s) + '"' + (pz ? ' disabled title="Сначала «Вернуть»" style="opacity:.55;cursor:not-allowed"' : "") + '><i style="background:' + (STAGE_COLOR[s] || "#999") + '"></i>' + E(s) + "</button>"; }).join("") + "</div>"
-      + (o.stage === "Корректировка" && (find(o.id) || {}).stage !== "Корректировка" ? '<div class="g2f">' + tmInp("Срок корректировки, рабочих дней", "fix_days", "number") + '<div class="fld"><label>Замечания заказчика</label><input data-oe="fix_remarks" value="' + E(o.fix_remarks || "") + '" ' + OE_FIELD + "></div></div>"
+      + (o.stage === "Корректировка" && (find(o.id) || {}).stage !== "Корректировка" ? '<div class="g2f">' + (o.manual_workflow ? "" : tmInp("Срок корректировки, рабочих дней", "fix_days", "number")) + '<div class="fld"><label>Замечания заказчика</label><input data-oe="fix_remarks" value="' + E(o.fix_remarks || "") + '" ' + OE_FIELD + "></div></div>"
         + '<div class="fld"><label>Категория корректировки</label><select data-oe="fix_cat" ' + OE_FIELD + '><option value="">—</option>' + FIX_CAT.map(function (x) { return "<option" + (x === o.fix_cat ? " selected" : "") + ">" + E(x) + "</option>"; }).join("") + "</select></div>" : "")
       + '<div class="g2f">' + tmInp("№ задачи", "number", "", !full) + '<div class="fld"><label>Ответственный</label><select data-oe="executor_id" ' + OE_FIELD + '><option value="0">— не назначен —</option>' + people.map(function (u) { return '<option value="' + u.id + '"' + (u.id === +o.executor_id ? " selected" : "") + ">" + E(u.name) + "</option>"; }).join("") + "</select></div></div>"
       + ((o.parts || []).filter(function (x) { return !x.delivered; }).length ? '<div class="g2f">' + o.parts.filter(function (x) { return !x.delivered; }).map(function (x) {
@@ -912,7 +923,7 @@
   /* ---------- «Занятость» ---------- */
   var ACTIVE_WORK = ["В проектировании", "Проверка", "Корректировка"];
   var WD = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
-  function span(o) { if (o.stage === "Корректировка" && o.fix_start) return [o.fix_start, o.fix_end || o.fix_start]; return [o.plan_start || o.start_date || "", o.plan_end || o.due_date || ""]; }
+  function span(o) { if (o.fix_waiting) return ["", ""]; if (o.stage === "Корректировка" && o.fix_start) return [o.fix_start, o.fix_end || o.fix_start]; return [o.plan_start || o.start_date || "", o.plan_end || o.due_date || ""]; }
   /* «Занятость»: бегунок над шкалой и полоса прокрутки двигают одно и то же окно; подпись — видимые даты.
      Открывается на выбранной дате (60 дней прошлого левее); после перерисовки — там же, где смотрели. */
   function fitLoadScroll() {
@@ -1125,7 +1136,22 @@
   /* ---------- «План на неделю» проектировщика ---------- */
   function loadWeek() {
     if (!S.wk) S.wk = { start: isoDay(monday()), days: [] };
-    return api("/week?start=" + S.wk.start).then(function (d) { S.wk.days = d; }, function () { S.wk.days = []; });
+    var start = S.wk.start, mon = new Date(start + "T00:00:00");
+    return Promise.all([-7, 0, 7].map(function (offset) {
+      return api("/week?start=" + isoDay(addDays(mon, offset))).catch(function () { return []; });
+    })).then(function (weeks) {
+      if (S.wk.start !== start) return;
+      S.wk.days = weeks[1];
+      S.wk.longRun = false;
+      var run = 0;
+      weeks.forEach(function (week, index) {
+        if (!week.length || (index !== 1 && !week.some(function (d) { return d.off || d.worked; }))) { run = 0; return; }
+        week.forEach(function (day) {
+          run = day.off ? 0 : run + 1;
+          if (run > 7) S.wk.longRun = true;
+        });
+      });
+    });
   }
   function dayRec(day) { return (S.wk && S.wk.days || []).filter(function (x) { return x.day === day; })[0] || { day: day, worked: 0, off: 0, comment: "" }; }
   function act2(p, reloadWeek) {
@@ -1141,7 +1167,7 @@
   function weekScreen() {
     if (pos() === "norm") return myTasksScreen();
     if (pos() !== "design") return weekPlan();
-    var tab = S.mt || "tasks", n = (S.tasks || []).length;
+    var tab = S.mt || "week", n = (S.tasks || []).length;
     var seg = '<div class="seg" style="margin-bottom:16px"><button data-mt="tasks" class="' + (tab === "tasks" ? "on" : "") + '">Мои задачи' + (n ? " · " + n : "") + '</button><button data-mt="week" class="' + (tab === "week" ? "on" : "") + '">План на неделю</button></div>';
     return seg + (tab === "tasks" ? myTasksScreen() : weekPlan());
   }
@@ -1156,6 +1182,9 @@
       + '<div class="tiles" style="margin-bottom:16px"><div class="tile" style="--c:var(--ok)"><div class="n">' + done + " из " + work + '</div><div class="l">Рабочих дней отработано</div></div>'
       + '<div class="tile" style="--c:var(--accent)"><div class="n">' + off + '</div><div class="l">Отдыхал(а) на неделе, дн.</div></div>'
       + '<div class="tile" style="--c:var(--brand)"><div class="n">' + mine.length + '</div><div class="l">Проектов в работе</div></div></div>';
+    head += '<p class="note">До четверга запланируйте выходные: обычно 2 в неделю, минимум 1. Максимум — 7 рабочих дней подряд.</p>';
+    if (days.length && !off) head += '<p class="note" role="status">На этой неделе нет выходного. Выберите день и нажмите «Сделать выходным».</p>';
+    if (S.wk && S.wk.longRun) head += '<p class="note" role="status">В плане больше 7 рабочих дней подряд. Проверьте выходные на стыке недель.</p>';
     var WN = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
     return head + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">' + days.map(function (d, i) {
       var tasks = mine.filter(function (o) { var sp = span(o); return sp[0] && sp[1] && d.day >= sp[0] && d.day <= sp[1] && !d.off; });
@@ -1784,7 +1813,7 @@
     var id = e.dataTransfer.getData("text/plain"); if (!id) return;
     e.preventDefault();
     var dst = col.getAttribute("data-dropstage");
-    api("/orders/" + id + "/stage", { stage: dst }).then(function () { if (dst === "Корректировка") toast("Корректировка открыта с типовым сроком — поменять можно во вкладке «Корректировки»"); S.orders = null; S.tasks = null; return load().then(paint); }, function (er) { toast(String(er)); });
+    api("/orders/" + id + "/stage", { stage: dst }).then(function () { if (dst === "Корректировка" && find(+id)?.manual_workflow) toast("Корректировка передана на распределение"); else if (dst === "Корректировка") toast("Корректировка открыта с типовым сроком — поменять можно во вкладке «Корректировки»"); S.orders = null; S.tasks = null; return load().then(paint); }, function (er) { toast(String(er)); });
   });
   document.addEventListener("click", function (e) {
     var inModal = !!e.target.closest("#ds-modal");

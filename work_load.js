@@ -40,14 +40,16 @@
       var due = o.due_date || "";
       var paused = o.stage === PAUSE_ST;
       if (o.stage === READY || ACTIVE.indexOf(o.stage) >= 0 || paused) {
-        var fx = !paused && o.stage === "Корректировка" && !!o.fix_start, sp = x.span(o);
-        out.push({ key: "o" + o.id, kind: fx ? "fix" : "main", oid: o.id, number: o.number, object: (o.object || "").split(",")[0], sys: x.sysText(o), stage: o.stage,
+        var manualFix = !paused && o.stage === "Корректировка" && o.manual_workflow && o.fix_round_id;
+        var fx = manualFix || (!paused && o.stage === "Корректировка" && !!o.fix_start);
+        var sp = manualFix ? [o.fix_start, o.fix_end] : x.span(o);
+        out.push({ key: "o" + o.id, kind: fx ? "fix" : "main", rid: manualFix || 0, oid: o.id, number: o.number, object: (o.object || "").split(",")[0], sys: x.sysText(o), stage: o.stage,
           ex: o.executor_id || 0, exName: o.executor || "", s: o.stage === READY && !o.plan_start ? "" : sp[0], e: o.stage === READY && !o.plan_end ? "" : sp[1],
           due: fx ? "" : due, cdue: due, left: o.left_days, urgent: !!o.urgent, ready: !paused && o.stage === READY, fixN: o.fix_n || 0, o: o,
           paused: paused, pauseDay: paused && o.pause_at ? Math.max(1, Math.round((Date.now() - o.pause_at * 1000) / 864e5)) : 0,
-          shifted: fx ? !!o.fix_shifted : !!o.plan_shifted, move: fx ? o.fix_move : o.plan_move, startedMan: o.started_man || "" });
+          shifted: fx ? !!o.fix_shifted : !!o.plan_shifted, move: fx ? o.fix_move : o.plan_move, startedMan: (manualFix ? o.fix_started_man : o.started_man) || "" });
       }
-      if (!paused && PART_ST.indexOf(o.stage) >= 0) (o.parts || []).forEach(function (p) {
+      if (!o.fix_waiting && !paused && PART_ST.indexOf(o.stage) >= 0) (o.parts || []).forEach(function (p) {
         if (p.delivered) return;
         out.push({ key: "p" + p.id, kind: "part", oid: o.id, rid: p.id, number: o.number, object: "раздел " + p.system + " · " + (o.object || "").split(",")[0], sys: p.system, stage: o.stage,
           ex: p.executor_id || 0, exName: p.executor || "", s: p.plan_start || "", e: p.plan_end || "", due: due, cdue: due, left: o.left_days, urgent: !!o.urgent, ready: false, fixN: 0, o: o, part: p,
@@ -76,7 +78,7 @@
     var initials = parts.map(function (part) { return Array.from(part)[0]; }).join("").toUpperCase();
     return '<span class="wl-avatar tone-' + ((u.id || 0) % 3) + '" aria-hidden="true">' + E(initials) + "</span>";
   }
-  function label(i) { return (i.kind === "fix" ? "↻ " : "") + "№" + i.number + (i.kind === "fix" && i.fixN ? " К" + i.fixN : ""); }
+  function label(i) { if (i.kind === "fix" && i.o && i.o.manual_workflow) return "Корректировка №" + i.fixN + " · заказ №" + i.number; return (i.kind === "fix" ? "↻ " : "") + "№" + i.number + (i.kind === "fix" && i.fixN ? " К" + i.fixN : ""); }
   function dow(s) { return ["вс", "пн", "вт", "ср", "чт", "пт", "сб"][new Date(s + "T12:00:00").getDay()]; }
   function daysInfo() { var d = st().days; return d && d.off ? d : { off: {}, vac: [] }; }
   function offKind(u, d) {                                          // выходной (ds_week) или отпуск (ds_vacations) сотрудника в день
@@ -94,6 +96,7 @@
     }, function () { if (st().daysLoading === key) st().daysLoading = ""; });
   }
   function notStarted(i, u) {                                       // «не взято в работу в день старта»: план начался, а «Начато» не нажато
+    if (i.o?.manual_workflow && i.stage === "Проверка") return false;
     if (i.hist || i.paused || i.ready || !i.s || i.s > today() || i.startedMan) return false;
     if ((!i.ex || i.ex !== u.id) && (!i.exName || i.exName !== u.name)) return false;
     return !offKind(u, i.s);
@@ -147,11 +150,11 @@
   /* ---------- экран ---------- */
   var cardDetails = [];
   function cardInfo(i, state, employee, warnings, latest) {
-    var historical = { work: "проектирование", fix: "корректировка" + (i.fixN ? " К" + i.fixN : ""), review: "проверка" };
-    var statuses = { work: i.stage, plan: "Запланировано", fix: "Корректировка", ps: "Пауза · ждём заказчика", done: "Сделано · " + historical[i.hist] };
-    var rows = [["Исполнитель", employee || "Не назначен"], ["Даты работы", i.s || i.e ? dm(i.s) + " — " + dm(i.e) : "Не назначены"]];
+    var historical = { work: "проектирование", fix: "корректировка" + (i.fixN ? " К" + i.fixN : ""), review: "проверка", handoff: "согласование" };
+    var statuses = { work: i.stage, plan: "Запланировано", fix: "Корректировка", approval: "На согласовании", ps: "Пауза · ждём заказчика", done: "Сделано · " + historical[i.hist] };
+    var rows = [["Исполнитель", employee || "Не назначен"], [i.hist === "handoff" ? "Дата передачи" : "Даты работы", i.s || i.e ? dm(i.s) + " — " + dm(i.e) : "Не назначены"]];
     if (i.cdue) rows.push(["Срок договора", dm(i.cdue)]);
-    rows.push(["Статус", (i.pending ? "Ожидает сохранения · " : "") + (latest || statuses[state] || i.stage)]);
+    rows.push(["Статус", (i.pending ? "Ожидает сохранения · " : "") + (latest || i.calendarStage || statuses[state] || i.stage)]);
     if (i.shifted) {
       var move = i.move || {}, from = move.before || move.baseline;
       rows.push(["Перенос плана", [move.at && dm(move.at), move.by].filter(Boolean).join(" · ") || "Сдвинут после утверждения"]);
@@ -184,12 +187,22 @@
     var cols = G.nw + "px repeat(" + N + ",minmax(" + G.cw + "px,1fr))", minw = G.nw + N * G.cw;
     function idx(d, end) { return idxOf(days, d, end); }
     var all = items(), ppl = people();
+    // У проектировщика список сотрудников строится из активных заказов. Сохраняем строку
+    // исполнителя, даже когда его последний заказ уже передали или закрыли.
+    var visibleStaff = new Set(ppl.map(function (u) { return u.name; }));
+    (S.lh || []).forEach(function (h) {
+      if (!h.calendar_stage || !h.who || visibleStaff.has(h.who) || h.calendar_end < days[0] || h.start > days[N - 1]) return;
+      var employee = { id: h.user_id, name: h.who };
+      if (!realStaff(employee) || (S.ldSel && !S.ldSel.includes(h.who))) return;
+      visibleStaff.add(h.who);
+      ppl.push(employee);
+    });
     ensureDays(days);
     var td0 = td, wk0 = mon(td), wk1 = addD(wk0, 6), month = w.month || td.slice(0, 7);
     var tray = all.filter(function (i) { return !i.paused && (!i.ex || !i.s || !i.e); }).sort(function (a, b) { return (a.cdue || "9") < (b.cdue || "9") ? -1 : 1; });
     var uOID = {};
     var cntProj = all.filter(function (i) { return i.kind === "main" && !i.ready && !i.paused && i.s && !uOID[i.oid] && (uOID[i.oid] = 1); }).length;
-    var cntFix = all.filter(function (i) { return i.kind === "fix" && !uOID["f" + i.oid] && (uOID["f" + i.oid] = 1); }).length;
+    var cntFix = all.filter(function (i) { return i.kind === "fix" && !i.o?.fix_waiting && !uOID["f" + i.oid] && (uOID["f" + i.oid] = 1); }).length;
     var cntPlan = all.filter(function (i) { return !i.paused && (i.ready || (i.s && i.s > td0)); }).length;
     var cntPause = all.filter(function (i) { return i.paused && !uOID["p" + i.oid] && (uOID["p" + i.oid] = 1); }).length;
     var cntNs = all.filter(function (i) { return ppl.some(function (u) { return notStarted(i, u); }); }).length;
@@ -212,14 +225,14 @@
     var rows = ppl.map(function (u) {
       var my = mine(u, all), act = my.filter(function (i) { return !i.paused; }), hist = (S.lh || []).filter(function (h) { return h.user_id === u.id || h.who === u.name; }).filter(function (h) {
         return !my.some(function (i) { return i.oid === h.order_id && i.kind !== "part" && h.end >= i.s; });      // не дублируем текущий план той же задачи
-      }).map(function (h) { return { hist: h.kind, key: "h", oid: h.order_id, number: h.number, object: h.object || "", s: h.start, e: h.end, fixN: h.fix_n }; });
+      }).map(function (h) { return { hist: h.kind, key: "h", oid: h.order_id, number: h.number, object: h.object || "", s: h.start, e: h.end, fixN: h.fix_n, calendarStage: h.calendar_stage, calendarEnd: h.calendar_end }; });
       var list = hist.concat(my).filter(function (i) { var e = effEnd(i); return e >= days[0] && i.s <= days[N - 1]; }).sort(function (a, b) { return a.s < b.s ? -1 : a.s > b.s ? 1 : 0; });
       var ends = [], segs = "";
       var absences = days.map(function (d) { return offKind(u, d); });
       list.forEach(function (i) {
         var e = effEnd(i), a = idx(i.s, false), b = idx(e, true); if (b < a) a = b = Math.max(0, b);      // целиком в выходные — на пятницу перед ними
         var l = 0; while (l < ends.length && ends[l] >= a) l++; ends[l] = b;
-        var stt = i.paused ? "ps" : i.hist ? "done" : i.kind === "fix" ? "fix" : i.ready || i.s > td ? "plan" : "work";
+        var stt = i.calendarStage === "На согласовании" ? "approval" : i.paused ? "ps" : i.hist ? "done" : i.kind === "fix" ? "fix" : i.ready || i.s > td ? "plan" : "work";
         var ns = notStarted(i, u);
         var late = !i.hist && !i.paused && i.due && e > i.due && wdBetween(addD(i.due, 1), e) > 0, dI = i.due ? idx(i.due, true) : -1, me = late && dI >= a && dI < b ? dI : b;
         var lead = i.hist || i.paused ? null : Math.min(i.e ? calLeft(i.e) : 99, i.left != null ? i.left : 99), hot = lead != null && lead >= 0 && lead <= 2, past = !i.hist && i.e && i.e < td;
@@ -246,8 +259,8 @@
         var drag = mv && !i.hist && !i.paused ? ' draggable="true" data-wld="' + i.key + '"' : "";
         var open = ph && canMove() && !i.hist && !i.paused ? 'data-wledit="' + i.key + '"' : openAttr(i.oid);
         var startBtn = ns ? '<button type="button" class="wl-start" data-wlstart="' + i.oid + ":" + (i.rid || 0) + '" title="Отметить начало работы">✓ Начато</button>' : "";
-        segs += '<div class="wlb ' + stt + (hot ? " hot" : "") + (late && me === b ? " late" : "") + (i.pending ? " pend" : "") + (i.urgent && !i.hist ? " urg" : "") + (i.shifted ? " shf" : "") + (warnings.length ? " ns" : "") + '"' + drag + " " + open
-          + ' style="grid-column:' + (a + 2) + "/" + (me + 3) + ";grid-row:" + (l + 1) + '" data-wlcard="' + card + '"><b><span class="wlb-num">' + E(ttl) + '</span>' + (i.hist ? "" : '<span class="wlb-object">' + E(i.object) + '</span>') + "</b>" + (i.hist ? "" : "<small>" + l2 + "</small>")
+        segs += '<div class="wlb ' + (stt === "approval" ? "wl-approval" : stt) + (i.calendarStage ? " wl-handoff" : "") + (hot ? " hot" : "") + (late && me === b ? " late" : "") + (i.pending ? " pend" : "") + (i.urgent && !i.hist ? " urg" : "") + (i.shifted ? " shf" : "") + (warnings.length ? " ns" : "") + '"' + drag + " " + open
+          + ' style="grid-column:' + (a + 2) + "/" + (me + 3) + ";grid-row:" + (l + 1) + '" data-wlcard="' + card + '"><b><span class="wlb-num">' + E(ttl) + '</span>' + (i.hist && stt !== "approval" ? "" : '<span class="wlb-object">' + E(i.object) + '</span>') + "</b>" + (stt === "approval" ? "<small>На согласовании</small>" : i.hist ? "" : "<small>" + l2 + "</small>")
           + (warnings.length ? '<button type="button" class="wl-bd ns" data-wlinfo aria-expanded="false" aria-label="' + E(warnings.join(". ")) + '" data-wltip="' + E(warnings.join("\n")) + '"></button>' : "")
           + (i.shifted ? '<span class="wl-bd shf" data-wlinfo="1" data-wltip="' + E(shfTip) + '"></span>' : "")
           + infoButton() + startBtn + "</div>";
@@ -300,12 +313,12 @@
       + (p === "owner" || p === "ops" || p === "design" ? '<span class="ldwho wl-who"><button class="btn ghost sm" data-ldmenu="1">👥 Кого показывать (' + ppl.length + ")</button>"
         + (S.ldMenu ? '<span class="ldpop"><b>Показывать в «Занятости»</b>' + x.staffAll().filter(realStaff).map(function (u) { var on = ppl.some(function (y) { return y.name === u.name; }); return '<button type="button" class="ldchk ' + (on ? "on" : "") + '" data-ldp="' + E(u.name) + '"><i>' + (on ? "✓" : "") + "</i>" + E(u.name) + "</button>"; }).join("") + '<button class="btn ghost sm" data-ldmenu="0" style="margin-top:8px">Готово</button></span>' : "") + "</span>" : "")
       + "</div></details>" : "";
-    var leg = '<div class="wl-leg"><span><i class="wl-dot" style="background:#c3cad6"></i>сделано (по истории задачи)</span><span><i class="wl-dot" style="background:#3b7ddd"></i>в работе</span><span><i class="wl-dot wl-plan-dot"></i>запланировано</span><span><i class="wl-dot" style="background:#e0873a"></i>корректировка</span><span><i class="wl-dot ov"></i>после срока договора</span><span><i class="wl-dot hot"></i>≤ 2 дн. до срока</span><span><i class="wl-dot ps"></i>пауза (ждём заказчика)</span><span><i class="wl-corner shf"></i>сдвинут после утверждения плана</span><span><i class="wl-corner ns"></i>нарушение срока или задача не взята в работу</span><span class="wl-ld-leg"><i class="wl-ld-c l1"></i><i class="wl-ld-c l2"></i><i class="wl-ld-c l3"></i>нагрузка: 1 / 2 / 3+</span>'
+    var leg = '<div class="wl-leg"><span><i class="wl-dot" style="background:#c3cad6"></i>сделано (по истории задачи)</span><span><i class="wl-dot wl-approval-dot"></i>на согласовании</span><span><i class="wl-dot" style="background:#3b7ddd"></i>в работе</span><span><i class="wl-dot wl-plan-dot"></i>запланировано</span><span><i class="wl-dot" style="background:#e0873a"></i>корректировка</span><span><i class="wl-dot ov"></i>после срока договора</span><span><i class="wl-dot hot"></i>≤ 2 дн. до срока</span><span><i class="wl-dot ps"></i>пауза (ждём заказчика)</span><span><i class="wl-corner shf"></i>сдвинут после утверждения плана</span><span><i class="wl-corner ns"></i>нарушение срока или задача не взята в работу</span><span class="wl-ld-leg"><i class="wl-ld-c l1"></i><i class="wl-ld-c l2"></i><i class="wl-ld-c l3"></i>нагрузка: 1 / 2 / 3+</span>'
       + '<span><i class="wl-dot urg"></i>срочная задача</span><span><i class="wl-overlap-key"></i>личный выходной или отпуск</span>'
       + (mv ? "<span>⋮⋮ перетащить задачу на сотрудника · ⟷ тяните за край полосы — меняются даты · в прошлое нельзя</span>" : canMove() ? "<span>нажмите на задачу — «Назначить сроки»</span>" : "<span>только просмотр: исполнителя и сроки назначают руководитель и руководитель проектного отдела</span>") + "</div>";
     var nodata = !ppl.length ? '<div class="note" style="padding:16px;margin:0">Сотрудников с задачами в работе нет</div>' : "";
     return '<div class="head"><div><h1>Занятость</h1></div></div>' + offHtml() + cntHtml + trayHtml
-      + '<div class="panel wl-ll" id="wlLL">' + mh + rows + nodata + "</div>" + leg + opts + editHtml();
+      + '<div class="panel wl-ll" id="wlLL" style="--wl-name-width:' + G.nw + 'px">' + mh + rows + nodata + "</div>" + leg + opts + editHtml();
   }
   function idxOf(days, d, end) {
     var N = days.length, i = days.indexOf(d); if (i >= 0) return i;
@@ -314,7 +327,7 @@
     var x = d; while (days.indexOf(x) < 0) x = addD(x, end ? -1 : 1);
     return days.indexOf(x);
   }
-  function effEnd(i) { if (i.hist || i.paused) return i.e; var td = today(); return i.e && i.e < td && !i.ready ? td : i.e; }      // срок плана прошёл, а работа не сдана — занят до сегодня
+  function effEnd(i) { if (i.hist || i.paused) return i.calendarEnd || i.e; var td = today(); return i.e && i.e < td && !i.ready ? td : i.e; }      // срок плана прошёл, а работа не сдана — занят до сегодня
   function openAttr(oid) { var x = X(); return x.pos() !== "designer" || x.find(oid) ? 'data-open="' + oid + '"' : ""; }
   /* ---------- «Выходные по неделям» (заявка п.10): свод по проектировщикам для руководителя и руководителя проектного отдела.
      Данные — готовый /week/summary (owner/design): отработано, выходные, комментарии; «не отмечался» — ни одной записи за неделю. ---------- */
@@ -382,13 +395,10 @@
     return keep && window.MPBC ? MPBC.call("/../ds" + path, { body: body, keepalive: true }) : x.api(path, body);
   }
   function reload() {
-    var x = X(), S = x.S, jobs = [];
+    var x = X(), S = x.S;
     S.orders = null; S.tasks = null;
     S.wl.days = null; S.wl.daysKey = "";                     // выходные/отпуска могли отметить — перечитаем окно
-    jobs.push(x.load());
-    if (x.pos() === "designer") jobs.push(x.api("/load").then(function (r) { S.lo = r; }, function () { }));
-    jobs.push(x.api("/load/history").then(function (r) { S.lh = r; }, function () { }));
-    return Promise.all(jobs).then(x.paint, function (e) { x.toast(String(e)); x.paint(); });
+    return x.load().then(x.paint, function (e) { x.toast(String(e)); x.paint(); });
   }
   function commit(keep) {
     var w = st(), pd = w.pend; if (!pd || pd.sent) return Promise.resolve();
@@ -583,6 +593,13 @@
     if (!d) return;
     if (!d.uid) return X().toast("Этому сотруднику назначить нельзя");
     if (d.s < today()) return X().toast("В прошлое ставить нельзя — выберите день от сегодня");
+    if (d.i.o?.fix_waiting) {
+      var w = st();
+      w.edit = d.i.key;
+      w.editErr = "";
+      w.editDraft = {ex: d.uid, s: d.s, e: ""};
+      return rerender();
+    }
     if (d.uid === d.i.ex && d.s === d.i.s && d.e === d.i.e) return;
     propose({ item: d.i, ex: d.uid, exName: d.name, s: d.s, e: d.e, start: d.i.ready || (!d.i.ex && d.i.kind !== "part") });
   });
@@ -655,7 +672,7 @@
     if (d.wlsave) {
       var i = find(w.edit); if (!i) { w.edit = null; return rerender(); }
       var ex = +document.getElementById("wl-who").value || 0, s = document.getElementById("wl-s").value, en = document.getElementById("wl-e").value, td = today();
-      var err = !s || !en ? "Укажите начало и срок" : (s < td && s !== i.s) || (en < td && en !== i.e) ? "В прошлое ставить нельзя — выберите день от сегодня" : en < s ? "Срок раньше начала" : !ex && i.ready ? "Выберите исполнителя" : "";
+      var err = !s || !en ? "Укажите начало и срок" : (s < td && s !== i.s) || (en < td && en !== i.e) ? "В прошлое ставить нельзя — выберите день от сегодня" : en < s ? "Срок раньше начала" : !ex && (i.ready || i.o?.fix_waiting) ? "Выберите исполнителя" : "";
       if (err) { w.editErr = err; w.editDraft = { ex: ex, s: s, e: en }; return rerender(); }
       var u = people().filter(function (x) { return x.id === ex; })[0];
       w.edit = null; w.editErr = ""; w.editDraft = null;

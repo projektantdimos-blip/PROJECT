@@ -132,6 +132,10 @@ function nextStep(o) {
     "Корректировка": { roles: ["designer", "design"], text: "Правки внесены: вернуть на согласование", btn: "Вернуть на согласование", to: "На согласовании" },
     "Сдано": { roles: ["acc"], text: "Акт подписан, оплата получена: закрыть задачу", btn: "Закрыто", to: "Закрыто" }
   };
+  if (st === "Корректировка" && o.manual_workflow) {
+    if (o.fix_waiting || !o.fix_started_man) return null;
+    map[st] = {roles: ["design", "designer"], text: "Исправления готовы к внутренней проверке", btn: "Сдать на проверку", to: "Проверка"};
+  }
   var n = map[st];
   // руководитель, продажи и опер. менеджер двигают задачу на любом этапе (FULL_CONTROL на мосту) — кнопка следующего шага есть и у них; оплату отмечает бухгалтер
   if (!n || !(ownerOk || n.roles.indexOf(p) >= 0 || (fullCtl() && !n.pay))) return null;
@@ -468,18 +472,15 @@ function formHtml() {
 }
 /* задача сразу на «Корректировке»: замечания по уже сделанному проекту */
 function fixFormHtml(f) {
-  var people = S.people || [];
   return '<div class="modal-bg" data-bg="1" style="align-items:center;justify-content:center;padding:16px"><div class="modal" style="width:min(520px,100%);height:auto;max-height:92vh;border-radius:20px">'
     + '<div class="m-head"><div class="row"><h2 style="font-size:1.2rem">Задача сразу на корректировку</h2><button class="x" data-close="1">✕</button></div></div><div class="m-body">'
     + '<div class="g2f"><div class="fld"><label>Номер задачи</label><input id="nfNum" value="' + E(f.number) + '" placeholder="например 432"></div>'
     + '<div class="fld"><label>Заказчик (компания)</label><input id="nfCust" value="' + E(f.customer) + '" list="dsCust"></div></div><datalist id="dsCust">' + (S.customers || []).map(function (c) { return '<option value="' + E(c.name) + '">'; }).join("") + "</datalist>"
     + '<div class="fld"><label>Объект</label><input id="nfObj" value="' + E(f.object) + '"></div>'
     + sysPick(f, "form")
-    + '<div class="fld"><label>Исполнитель</label><select id="nfExec"><option value="0">— не назначен —</option>' + people.map(function (u) { return '<option value="' + u.id + '"' + (u.id === +f.exec ? " selected" : "") + ">" + E(u.name) + "</option>"; }).join("") + "</select></div>"
-    + '<div class="g2f"><div class="fld"><label>Срок корректировки, рабочих дней</label><input id="nfFixDays" type="number" min="1" max="120" value="' + E(f.fixDays) + '" placeholder="типовой срок этапа"></div>'
-    + '<div class="fld"><label>Срок по договору</label><input id="nfDue" type="date" value="' + E(f.due) + '"></div></div>'
+    + '<div class="fld"><label>Срок по договору</label><input id="nfDue" type="date" value="' + E(f.due) + '"></div>'
     + '<div class="fld"><label>Замечания заказчика</label><textarea id="nfRemarks" rows="3">' + E(f.remarks || "") + "</textarea></div>"
-    + '<div class="dbox"><small>Что произойдёт</small>Задача встанет на «Корректировку» минуя конвейер: откроется корректировка №1 со сроком от сегодня, исполнитель и руководитель проектного отдела получат уведомление.</div>'
+    + '<div class="dbox"><small>Что произойдёт</small>Задача встанет на «Корректировку» минуя конвейер: руководитель проектного отдела получит корректировку №1 на распределение и назначит исполнителя и даты.</div>'
     + '<div class="err" id="nfErr">' + E(f.err || "") + '</div><button class="btn primary block" data-create="1">Поставить на корректировку</button></div></div></div>';
 }
 
