@@ -277,7 +277,7 @@ textarea{resize:vertical;min-height:64px}
 <script>try{var __t=localStorage.getItem("ds_theme");if(__t)document.documentElement.setAttribute("data-theme",__t)}catch(e){}</script>
 <link rel="stylesheet" href="min/ds.min.css?v=20261130min1">
 <link rel="stylesheet" href="today.css?v=20261125a">
-<link rel="stylesheet" href="today_rop.css?v=20261125b">
+<link rel="stylesheet" href="today_rop.css?v=20261210salesflow">
 <link rel="stylesheet" href="work_load.css?v=20261209loadapproval">
 <link rel="stylesheet" href="min/report_sales.min.css?v=20261130min1">
 <link rel="stylesheet" href="friday_tables.css?v=20261127d">
@@ -575,7 +575,7 @@ function globalRouter(){
   } else if (dsPosition() && window.DS && registry.dataset.view !== frameKey) {
     var frame = document.createElement("iframe");
     frame.title = view === "kp" ? "Реестр КП" : "Реестр оплат";
-    frame.src = "commerce_registry.html?v=20261130speed2&view=" + view + (target ? "&target=" + target.replace("/", "%2F") : "");
+    frame.src = "commerce_registry.html?v=20261210salesflow&view=" + view + (target ? "&target=" + target.replace("/", "%2F") : "");
     frame.style.cssText = "display:block;border:0;width:100%;height:100dvh";
     registry.dataset.view = frameKey;
     registry.replaceChildren(frame);
@@ -619,7 +619,7 @@ function globalRouter(){
   else if (dsPosition() && window.DS && !tzRegistry.firstChild) {
     var tzFrame = document.createElement("iframe");
     tzFrame.title = "Реестр ТЗ";
-    tzFrame.src = "tz_registry.html?v=20261210tz1";
+    tzFrame.src = "tz_registry.html?v=20261210salesflow";
     tzFrame.style.cssText = "display:block;border:0;width:100%;height:100dvh";
     tzRegistry.append(tzFrame);
   }
@@ -735,7 +735,7 @@ globalRouter();
 <script src="ds_friday.js?v=20261130speed1"></script>
 <script src="ds_price.js?v=20261125a"></script>
 <script src="ds_orders_reg.js?v=20261125a"></script>
-<script src="ds_contract.js?v=20261125a"></script>
+<script src="ds_contract.js?v=20261210salesflow"></script>
 <script src="work_load.js?v=20261209loadapproval"></script>
 <script src="work_conv.js?v=20261128n"></script>
 <script src="work_how.js?v=20261125a"></script>
@@ -745,9 +745,9 @@ globalRouter();
 <script src="calls.js?v=20261125a"></script>
 <script src="remind.js?v=20261125a"></script>
 <link rel="stylesheet" href="today_sales.css?v=20261130update">
-<script src="ds_today_rop.js?v=20261130update"></script>
+<script src="ds_today_rop.js?v=20261210salesflow"></script>
 <link rel="stylesheet" href="today_roles.css?v=20261209loadapproval">
-<script src="min/today.min.js?v=20261209weekfiles"></script>
+<script src="min/today.min.js?v=20261210salesflow"></script>
 <script>
 (function(){
   var KEY = "ds_theme", t = "light";

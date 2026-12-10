@@ -114,7 +114,8 @@
       d.available=await api("/load/days?from="+d.today+"&to="+d.today+"&effort="+(S.effort||1)).then(r=>r.available).catch(()=>null);
       d.given=(day.given||[]).filter(t=>t.type==="task" && t.question && !isTest(t.assignee));
       const details = new Map(d.tasks.map(t=>[t.id,t]));
-      d.tasks = active.filter(t=>!isTest(t.author)).filter(t=>t.assignee_id===uid || (!t.assignee_id && t.assignee_pos==="sales"))
+      const callbackTasks = new Set(d.missed.map(call=>call.task_id).filter(Boolean));
+      d.tasks = active.filter(t=>!isTest(t.author) && !callbackTasks.has(t.id)).filter(t=>t.assignee_id===uid || (!t.assignee_id && t.assignee_pos==="sales"))
         .map(t=>({...t,...details.get(t.id),question:details.get(t.id)?.question || t.kind==="today_question"}))
         .sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999") || a.id-b.id);
       remember(pending,uid);
@@ -141,12 +142,14 @@
   function reload() { return load().then(function () { if (visible()) paint(); }); }
   function visible() { return C.me && C.me.id === S.uid && ["sales","owner"].includes(C.me.position) && S.el && document.body.contains(S.el); }
 
+  const salesScriptsLink = '<a href="https://docs.google.com/document/d/1mEZaxvWb7qhKR8riDRUGtOI_zrI9fkFUsmDqLz9fPxs/edit?tab=t.9ycnswlx3atu" target="_blank" rel="noopener noreferrer">Скрипты продаж в Google Документе</a>';
+
   function callDialog(row, isKp) {
     const options=(name,label,choices)=>'<fieldset class="td-choice" data-group="'+name+'"><legend>'+label+' *</legend><div class="pair">'+
       choices.map(([value,text])=>'<label><input type="radio" required name="'+name+'" value="'+value+'">'+text+'</label>').join('')+'</div></fieldset>';
     todayDialog({role:'sales',title:(isKp?'Звонок по КП №':'Звонок · №')+row.number+' '+row.customer,
       subtitle:[row.goal||row.script,money(row.amount)].filter(Boolean).join(' · '),
-      fields:options('answered','Дозвонился?',[['yes','Да'],['no','Нет']])+
+      fields:'<div class="hint">'+salesScriptsLink+'</div>'+options('answered','Дозвонился?',[['yes','Да'],['no','Нет']])+
         (isKp?options('result','Итог',[['agree','Согласились'],['recall','Следующий контакт'],['refuse','Отказ']]):'')+
         '<label data-group="day">'+(isKp?'Дата контакта':'Оплатит до')+' *<input required name="day" type="date"></label>'+
         (isKp?'<label data-group="reason">Причина отказа *<select required name="reason"><option value="">— выберите —</option>'+S.d.refuse_reasons.map(r=>'<option>'+E(r)+'</option>').join('')+'</select></label>':'')+
@@ -202,13 +205,10 @@
   document.addEventListener("focusout",closeHint);
   document.addEventListener("scroll",closeHint,true);
   window.addEventListener("hashchange",()=>{closeHint();document.title=document.title.replace(/^\(\d+\) /,"");});
-  /* ---------- плитки сводки: 4 цельных цветных блока ---------- */
+  /* Недельные показатели и задолженность */
   function tiles(d) {
-    var b = d.calls.breakdown || { missed: 0, money: 0, kp: 0 };
-    var callPct = Math.min(100, Math.round(d.calls.done / Math.max(1, d.calls.goal) * 100));
     var weekPct = Math.min(100, Math.round(d.week.got / Math.max(1, d.week.goal) * 100));
     return '<div class="tr-tiles">'
-      + '<div class="tr-tile" style="background:#506073"><span class="tr-t-lab">Звонки сегодня</span><div class="tr-t-num">' + d.calls.done + "<i>из " + d.calls.goal + '</i></div><div class="tr-t-bar"><i style="width:' + callPct + '%"></i></div><div class="tr-t-foot"><em>пропущенные ' + b.missed + " · деньги " + b.money + " · КП " + b.kp + '</em><strong>осталось ' + d.calls.left + "</strong></div></div>"
       + '<div class="tr-tile" style="background:#506073"><span class="tr-t-lab">Оплаты ' + d.week.from + "–" + d.week.to + '</span><div class="tr-t-num">' + money(d.week.got) + '</div><div class="tr-t-bar"><i style="width:' + weekPct + '%"></i></div><div class="tr-t-foot"><em>до порога ' + money(d.week.goal) + "</em><strong>" + (d.week.missing ? "не хватает " + money(d.week.missing) : "порог закрыт") + "</strong></div></div>"
       + '<div class="tr-tile" style="background:#506073"><span class="tr-t-lab">Клиенты должны оплатить</span><div class="tr-t-num">' + money(d.due.sum) + '</div><div class="tr-t-foot"><em>список «Деньги сегодня»</em><strong>' + d.due.count + "</strong></div></div>"
       + '<div class="tr-tile" style="background:#506073"><span class="tr-t-lab">КП без даты звонка</span><div class="tr-t-num">' + d.kp_nodate + "<i>КП</i></div><div class=\"tr-t-foot\"><em>к пятнице " + d.friday + '</em><strong>цель 0</strong></div></div></div>';
@@ -310,14 +310,20 @@
       }});
 
   }
+  function feedbackPrompt(task) {
+    if (task.author_id || !task.title.startsWith("Постпродажное взаимодействие:")) return "";
+    return '<details><summary>Запросить обратную связь</summary><p>Откройте переписку с заказчиком и выберите подходящий скрипт. '+salesScriptsLink+'.</p>'+
+      '<p>Пример сообщения. «Анна, добрый день! Удалось ли вам использовать проект? Что было удобно в работе с нами и что стоит улучшить?»</p>'+
+      '<p>В карточке задачи укажите дату следующего контакта. Когда заказчик ответит, запишите итог.</p><a href="#/t/'+Number(task.id)+'">Открыть задачу</a></details>';
+  }
+
   function commercialIntake(d, section) {
     var quotes = d.fix_quotes || [], requests = d.requests || [];
     var fixes = quotes.map(x => ["Корректировка", "№" + E(x.number) + " · " + E(x.customer) + "<br>" + E(x.object || ""), E(x.remarks),
       "—", (x.price_due<d.today?'<span class="pl r">Просрочено</span> ':"")+"Ждёт цену"+(x.created?" с "+moscowStamp(x.created):"")+" · круг "+E(x.n) + (x.created_by ? "<br>от " + E(x.created_by) : ""), '<button class="btn primary sm" data-trprice="' + E(x.id) + '">Назначить цену</button>' +
       '<button class="btn ghost sm" data-trfree="' + E(x.id) + '">это не платная</button>' +
       '<button class="btn ghost sm" data-trask="ask_ops" data-ref="' + E(x.id) + '">'+questionLabel("ops")+'</button>']);
-    const nearest=(d.available||[]).filter(x=>x.day).sort((a,b)=>a.day.localeCompare(b.day))[0];
-    var leads = requests.map(x => ["Запрос", E(x.customer), E(x.object)+(nearest?"<br>Ближайший старт: "+displayDate(nearest.day,d.today)+" · "+E(nearest.name):""), money(x.amount), x.due ? (x.due<d.today?'<span class="pl r">Просрочено</span> ':"")+"КП до " + displayDate(x.due,d.today) : E(x.status),
+    var leads = requests.map(x => ["Запрос", E(x.customer), E(x.object), money(x.amount), x.due ? (x.due<d.today?'<span class="pl r">Просрочено</span> ':"")+"КП до " + displayDate(x.due,d.today) : E(x.status),
       '<button class="btn ok sm" data-trsent="' + E(x.id) + '">КП отправил</button>' +
       '<button class="btn ghost sm" data-trask="ask_design" data-ref="' + E(x.id) + '">'+questionLabel("design")+': срок</button>']);
     if (section === 'fixes') return '<section class="sec">' + secHead("#c4722e", false, "", "Платные корректировки: назначить цену", fixes.length,
@@ -334,19 +340,19 @@
       const projects=new Map((d.question_projects||[]).map(o=>[o.id,o]));
       const overdue=(d.late_projects||[]).map(o=>'<div class="sb">№'+E(o.number)+' · '+E(o.customer||o.object)+' · срок сдачи прошёл '+displayDate(o.due_date,d.today)+' — уточните у операционного менеджера</div>').join("");
       return section("Выставить счета",rows.map(t=>["Счёт",[t.order_number,projects.get(t.order_id)?.customer,projects.get(t.order_id)?.object].filter(Boolean).map(E).join("<br>")||"—",t.invoice_type==="balance"?"Остаток после сдачи":"Предоплата",t.invoice_amount!=null?money(t.invoice_amount):"—",displayDate(t.due,d.today),
-      '<button data-trinvoice="'+t.id+'"'+(t.invoice_kp||t.contracts?.length||t.invoice_type==='advance'?'':' disabled title="Нет однозначной связи со счётом КП"')+'>Выставил счёт</button><button data-trinvoiceask="'+t.id+'">'+questionLabel("ops")+'</button>']),"После подписания договора или сдачи проекта",["Тип","Проект","Какой счёт","Сумма","Срок","Что сделать"])+overdue;
+      '<button data-trinvoice="'+t.id+'"'+(t.invoice_kp||t.contracts?.length||t.invoice_type==='advance'?'':' disabled title="Нет однозначной связи со счётом КП"') +'>Выставил счёт</button>'+(!t.invoice_kp && !t.contracts?.length && t.invoice_type==='balance'?'<button data-trlinkkp="'+t.id+'">Сверить КП</button>':'')+'<button data-trinvoiceask="'+t.id+'">'+questionLabel("ops")+'</button>']),"После подписания договора или сдачи проекта",["Тип","Проект","Какой счёт","Сумма","Срок","Что сделать"])+overdue;
     }
     const mode=S.filter||"all", matches=(t,m)=>m==="all"||(m==="me")===(t.author_id===C.me.id);
     return '<section class="sec xtb" data-task-group="2">'+secHead("",false,"","Мои задачи",rows.length,"от коллег и свои")+
       '<div class="xtf">'+[["all","Все"],["col","От коллег"],["me","Свои"]].map(([m,label])=>'<button class="xtfb '+(m===mode?'on':'')+'" data-trfilter="'+m+'">'+label+' <span>'+rows.filter(t=>matches(t,m)).length+'</span></button>').join("")+
       '</div><div class="tbl"><div class="ih xti">'+["Тип","Готово","Задача","От кого","Срок"].map(x=>'<div>'+x+'</div>').join("")+'</div>'+
-      rows.filter(t=>matches(t,mode)).map(t=>'<div class="it xti"><div><span class="ty xtty">Задача</span></div><div><button class="xcb" aria-label="Отметить выполненной" data-trtdone="'+t.id+'"></button></div><div><span class="xtt">'+E(t.title)+'</span></div><div>'+E(t.author_id===C.me.id?"поставил сам":t.author||"CRM")+'</div><div><span class="pl '+(t.due&&t.due<d.today?'r':'n')+'">'+(t.due?displayDate(t.due,d.today):"Без срока")+'</span></div></div>').join("")+
+      rows.filter(t=>matches(t,mode)).map(t=>'<div class="it xti"><div><span class="ty xtty">Задача</span></div><div><button class="xcb" aria-label="Отметить выполненной" data-trtdone="'+t.id+'"></button></div><div><span class="xtt">'+E(t.title)+'</span>'+feedbackPrompt(t)+'</div><div>'+E(t.author_id===C.me.id?"поставил сам":t.author||"CRM")+'</div><div><span class="pl '+(t.due&&t.due<d.today?'r':'n')+'">'+(t.due?displayDate(t.due,d.today):"Без срока")+'</span></div></div>').join("")+
       '</div><div class="foot"><button class="lnk xadd" data-trnewtask="1">+ Добавить задачу</button></div></section>';
   }
   function summarySec(d) {
     const s=d.summary;
     return '<section class="sec">'+secHead("",false,"","Сводка вашего дня","","считается сама")+'<div class="sum2">'+
-      [["Звонков из плана "+d.calls.goal,s.calls_done],["Перезвонили по пропущенным",s.callbacks],["Выставлено счетов",s.invoices],["КП отправлено",s.sent],["Ответов коллегам",s.replies],["Обещаний оплаты получено",s.promises_n],["Договорились по КП",s.kp_agreed],["Отказов",s.kp_refused],["Не дозвонился",s.no_answer]].map(([label,n])=>'<div><span>'+label+'</span><b>'+E(n)+'</b></div>').join("")+
+      [["Перезвонили по пропущенным",s.callbacks],["Выставлено счетов",s.invoices],["КП отправлено",s.sent],["Ответов коллегам",s.replies],["Обещаний оплаты получено",s.promises_n],["Договорились по КП",s.kp_agreed],["Отказов",s.kp_refused],["Не дозвонился",s.no_answer]].map(([label,n])=>'<div><span>'+label+'</span><b>'+E(n)+'</b></div>').join("")+
       '</div><div class="foot">Цифры уходят в пятничный отчёт из реестров КП и оплат.</div></section>';
   }
   function cfgHtml(d) {
@@ -385,7 +391,7 @@
     S.el.innerHTML='<div class="sales-day'+(dark?' dark':'')+'"><div class="wrap sa"><header><h1>Сегодня, '+headDate()+'</h1><div class="hd3"><div class="hd3a"><b>'+E(C.me.name)+'</b> · руководитель отдела продаж</div><div class="hd3b">Здесь только то, что вам сегодня нужно сделать, самое срочное сверху.</div><div class="hd3c"><span class="lgd"><span class="dot"></span>красная точка — новое</span></div></div></header>'+
       '<div class="toprow"><div class="tabs"><button class="on">Сегодня'+(d.newIds.length?'<span class="bc">'+d.newIds.length+'</span>':"")+'</button><button class="ext" data-trgo="commerce-kp">Реестр КП →</button><button class="ext" data-trgo="commerce-payments">Реестр оплат →</button></div><button class="thm" data-trtheme aria-pressed="'+dark+'">'+(dark?"Светлая тема":"Тёмная тема")+'</button></div>'+
       (window.DSToday?.wellbeingLink?.()||"")+
-      '<div class="daily"><div class="dcard"><div class="tx"><b>План звонков: '+d.calls.goal+' в день — «Деньги» и «Звонки по КП»</b><span>Сделано '+d.calls.done+' из '+d.calls.goal+'. Каждый звонок записывается сам, когда вы отмечаете итог.</span></div></div><div class="dcard who2">'+people+'</div>'+
+      '<div class="daily"><div class="dcard"><div class="tx"><b>План звонков: '+d.calls.goal+' в день — «Деньги» и «Звонки по КП»</b><span>Сделано '+d.calls.done+' из '+d.calls.goal+'. Учитываются итоги из «Сегодня» и касания «Звонок» из реестров.</span></div></div><div class="dcard who2">'+people+'</div>'+
       '<div class="dcard zan"><div class="zt"><div class="zh"><span class="av" style="background:#2f8f5b">'+E(author.charAt(0)||"•")+'</span><b>Занятость обновлена</b><span class="zw">'+header+'</span>'+(acknowledged?"":'<span class="dot" title="План обновлён"></span>')+'</div><div class="zg"><div><i>Свободные даты для новых договоров</i>'+available+'</div><div><i>Что изменилось с прошлого раза</i>'+(changes||'<span>Изменений плана пока нет.</span>')+'</div></div><div class="zr">Светлая полоса — план, её можно двигать. Цветная — в работе, сдвиг только с причиной. Срок договора выбирайте сами по свободным датам — Ивана спрашивать не нужно.</div></div><div class="za"><button class="b" data-trgo="cal">Открыть занятость</button>'+ (acknowledged?'<span class="sb">просмотрено</span>':'<button class="b ghost" data-trplanack>Понятно</button>')+'</div></div></div>'+
       '<div class="secs">'+[
         missedSec(d),
@@ -423,7 +429,7 @@
   }
 
   /* ---------- действия ---------- */
-  document.addEventListener("click", function (e) {
+  document.addEventListener("click", async function (e) {
     if (!S.el || !S.el.contains(e.target)) return;
     const newRow=e.target.closest("[data-trnew]");
     if(newRow && S.d){
@@ -473,6 +479,22 @@
       else if(task?.contracts?.length)todayDialog({role:"sales",title:"Выберите договор",subtitle:task.title,
         fields:'<label>Договор по проекту<select required name="kp"><option value="">Выбрать</option>'+task.contracts.map(k=>'<option value="'+k.id+'">КП №'+E(k.number)+' · '+E(k.contract_number||"без номера")+' · '+money(k.post_sum)+'</option>').join("")+'</select></label>',
         submitLabel:"Выставил счёт",onSubmit:async v=>{await api("/commerce/registry/"+Number(v.kp),{action:"invoice"});await reload();}});
+      return;
+    }
+    if(d.trlinkkp){
+      const task=S.d.tasks.find(t=>t.id===Number(d.trlinkkp));
+      if(!task)return;
+      let kps;
+      try { kps=await api("/kp"); }
+      catch (error) { toast("Не удалось загрузить список КП. "+error.message); return; }
+      const linked=kps.filter(k=>k.order_id===task.order_id);
+      const choices=linked.length?linked:kps.filter(k=>!k.order_id && k.status!=="Отказ" && k.status!=="Закрыто");
+      if(!choices.length){toast("Подходящих КП нет. Проверьте договор и создайте КП в конструкторе.");return;}
+      todayDialog({role:"sales",title:"Сверить КП по заказу №"+task.order_number,subtitle:task.title,
+        fields:'<label>КП по договору<select name="kp" required><option value="">Выберите КП</option>'+choices.map(k=>
+          '<option value="'+k.id+'">№'+E(k.number)+' · '+E(k.customer||k.customer_text||"")+' · '+E(k.object||"")+' · '+money(k.amount)+'</option>').join("")+'</select></label>'+
+          '<div class="hint">Сверьте заказчика и договор. В карточке КП проверьте поле «Проектная задача» и остаток по акту. Сохраните изменения и вернитесь к поручению.</div>',
+        submitLabel:"Открыть карточку КП",onSubmit:v=>window.DS.commerceOpen({id:Number(v.kp)})});
       return;
     }
     if(d.trinvoiceask){

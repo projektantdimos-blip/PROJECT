@@ -158,7 +158,15 @@ document.addEventListener('click',async e=>{
  if(a.myf){MYF=a.myf;paint(data);return;}
  if(a.goto){parent.location.hash='#/tz-registry';return;}
  if(b.id==='addmy'||b.id==='addmy2')dialog('Новая задача',field('title','Что сделать *','text',[],'',true,'Например: обновить реестр ТЗ')+'<div class="pair">'+field('due','Срок','date',[],T0,false)+field('requested_by','Кто поставил','',["сама",...new Set(data.people.map(u=>u.name))])+'</div>',v=>change({action:'mine',...v}),'Добавить','Попадёт в блок «Мои задачи». Если задачу поставил коллега, выберите кто.');
- if(a.my){const t=MY.find(x=>x.id===+a.my);await change({action:'toggle',id:t.id,done:!t.ok});}
+ if(a.my){
+   const t=MY.find(x=>x.id===+a.my);
+   if(t.dispatch&&!t.ok){
+     dialog('Отправка проекта заказчику',
+       field('documents','Что направили заказчику *','',[['','Выберите комплект'],['both','Проект и акт выполненных работ'],['project','Только проект']]),
+       v=>change({action:'toggle',id:t.id,done:true,act_attached:v.documents==='both'}),'Отметить отправку',t.t);
+   }else await change({action:'toggle',id:t.id,done:!t.ok});
+   return;
+ }
  if(b.id==='addfw')dialog('Передать вопрос коллеге','<div class="pair">'+field('source','Откуда','',['WhatsApp','Telegram','почта','другое'])+field('to','Кому','',people())+'</div>'+field('customer','Заказчик и проект','text',[],'',false,'Например: ИП Гордиенко, №368')+field('text','Вопрос *','textarea',[],'',true,'Вставьте текст сообщения или напишите суть одной строкой')+'<span class="aihint">Если вопрос пришёл в мессенджере, укажите заказчика и проект и вставьте текст сообщения.</span>',v=>change({action:'forward',...v}),'Передать','Вопрос появится у коллеги в «Сегодня» со сроком ответа до 2 часов, а у вас — в «Вопросы, переданные коллегам». Проектировщикам можно писать напрямую, например уточнить, что запросить у заказчика.');
  if(a.finternal)await change({action:'close',id:+a.finternal,result:'Закрыт'});
  if(a.frem||a.fclose)await change({action:a.frem?'remind':'close',id:+(a.frem||a.fclose)});

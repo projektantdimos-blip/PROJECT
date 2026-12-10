@@ -32,6 +32,7 @@
   const afterSale = new Set(["В работе", "В постоплате", "Закрыто"]);
   const refused = ["Дорого","Условия оплаты","Сроки","Дешевле у конкурента","Выбрали другого (не по цене)","Отложили","Пропал","Пока прицениваются","Не наш профиль","Другое (в комментарии)"];
   const payGroups = [
+    ["check", "Сверить заказ и расчёты", "o", "Проверьте привязку КП, стадию заказа и остаток"],
     ["bill", "Выставить счёт на остаток", "r", "Работы сданы, счёт ещё не выставлен"],
     ["late", "Просроченные оплаты", "r", "Срок оплаты или обещание клиента прошли · блок 4 пятничного отчёта"],
     ["wait", "Счёт выставлен, ждём оплату", "v", "Срок оплаты ещё не прошёл"],
@@ -169,10 +170,11 @@
       const last = paymentDate(r);
       return last && last < month ? "arch" : "full";
     }
+    if ((r.can_invoice ?? (r.delivered && r.order_stage !== "Закрыто" && r.post_sum > 0 && !r.post_paid)) && !r.invoice_date) return "bill";
     if (r.delivered || r.status === "В постоплате") {
       if (r.due && r.due < now || r.pay_expect && r.pay_expect < now) return "late";
-      if (r.invoice_date || r.due || r.status === "В постоплате") return "wait";
-      if (r.delivered && r.post_sum > 0) return "bill";
+      if (r.invoice_date) return "wait";
+      return "check";
     }
     return "work";
   }
@@ -294,6 +296,7 @@
     const statusName = waitingAdvance(r) ? "Ждём предоплату" : r.status;
     const actions = !state.editable ? "" : button("edit-row", "Править", r, "rg-edit-row") + (archive ? (r.order_id ? "" : button("restore", "Вернуть в работу", r)) :
       (drafts.has(r.status) ? button("open", "Карточка КП", r) : button("transfer", "В оплаты", r, "", 'data-transfer title="Передать в реестр оплат"')) +
+      (waitingAdvance(r) && !r.order_id ? button("open", "Оформить заказ из КП", r, "", 'title="Откройте договор и отметьте подписание, чтобы получить номер для 1С"') : "") +
       (r.order_id || drafts.has(r.status) ? "" : button("refuse", "Отказ", r, "rfo")));
     const latest = r.last_touch || r.comment;
     return prefix(r, i) + c(plain(dm(r.issued_date || r.created_date), "dt")) + c(plain(money(r.amount), "am") + (statusName === "Ждём предоплату" && r.adv_sum ? plain("Предоплата " + money(r.adv_sum)) : "")) +
@@ -308,14 +311,14 @@
     const split = r.amount > 0 ? Math.min(100, Math.max(0, Math.round(r.adv_sum / r.amount * 100))) : 0;
     const summary = plain(money(r.amount), "am") + '<span class="spl" aria-hidden="true"><i style="width:'+split+'%;background:#4f8a68"></i><i style="width:'+(100-split)+'%;background:#d08a4e"></i></span>' +
       plain(split+" / "+(100-split)) + (paid > 0 ? '<span class="rg-payment-detail" title="'+esc(r.payments.map(p => dm(p.date)+" · "+money(p.amount)).join("\n"))+'">'+esc("Получено "+money(paid))+'</span>' : "");
-    const stage = group === "full" || group === "arch" ? "Оплачено полностью" : group === "work" ? "В работе" : "Работа сдана";
-    const due = r.due ? plain(dm(r.due), "pd " + (group === "late" ? "late" : "ok")) + plain(r.due_event) :
+    const stage = group === "check" ? (r.order_stage || "Заказ не привязан") : group === "full" || group === "arch" ? "Оплачено полностью" : group === "work" ? "В работе" : "Работа сдана";
+    const due = r.due ? plain(dm(r.due), "pd " + (r.due < now ? "late" : "ok")) + plain(r.due_event) :
       group === "bill" ? plain("Считается после выставления счёта") : plain("—");
     const actions = state.editable ? (group === "bill" ? button("invoice", "✓ Счёт выставлен", r, "inv") : "") +
-      (group === "full" || group === "arch" ? button("open", "Открыть", r) : button("touch", "Итог звонка", r, "bl")) : "";
+      (group === "full" || group === "arch" || group === "check" ? button("open", "Открыть", r) : button("touch", "Итог звонка", r, "bl")) : "";
     const adv = r.adv_sum ? plain(money(r.adv_sum), "am") + plain(r.adv_paid ? "Оплачен" : paidAdvance ? "Получено " + money(paidAdvance) : "Оплата не поступила", "ps " + (r.adv_paid ? "paid" : "none")) : plain("—");
     const post = r.post_sum ? plain(money(r.post_sum), "am") + plain(r.post_paid ? "Оплачен" : group === "bill" ? "Счёт не выставлен" :
-      group === "late" ? "Просрочено" : group === "wait" ? "Счёт выставлен" : "После сдачи работ", "ps " + (r.post_paid ? "paid" : group)) : plain("—");
+      group === "late" ? "Просрочено" : r.invoice_date ? "Счёт выставлен" : group === "check" ? "Сверить данные счёта" : "После сдачи работ", "ps " + (r.post_paid ? "paid" : group)) : plain("—");
     const stageNote = group === "work" && r.adv_paid ? "Предоплата получена, работа идёт"
       : r.transferred && group === "work" ? "Передано из реестра КП"
       : r.delivered_on ? "Сдано " + shortDate(r.delivered_on) : r.order_stage;

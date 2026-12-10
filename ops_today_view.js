@@ -60,7 +60,7 @@ var ACTS={tz:['Позвонила','Написала','Получила данн
 var TERM=['Передала в проектирование','Получила замечания','Отметила «Работа сдана»'];
 var MVWHY=['заказчик попросил','жду коллегу','не успела','другое'];
 var PROC={
- tz:{t:'ТЗ',c:'bu',steps:['Пришла предоплата по КП','Форма ТЗ заказчику — в тот же день','Сбор данных — до 5 р.д.','Распределение Иваном — 1 р.д.','Проверка ТЗ проектировщиком — за 2 р.д. до старта'],note:'6–10 р.д. на сборе — шаг каждый день. С 11-го р.д. ТЗ уходит на паузу: раз в неделю спрашиваем, актуально ли.'},
+ tz:{t:'ТЗ',c:'bu',steps:['Пришла предоплата по КП','Александр отправляет шаблон ТЗ, Полина получает заполненную форму','Сбор данных — до 5 р.д.','Распределение Иваном — 1 р.д.','Проверка ТЗ проектировщиком — за 2 р.д. до старта'],note:'6–10 р.д. на сборе — шаг каждый день. С 11-го р.д. ТЗ уходит на паузу: раз в неделю спрашиваем, актуально ли.'},
  cor:{t:'Корректировки',c:'o',steps:['Пришли замечания','В реестр — в день получения','Передать Ивану','Исправления + ведомость замечаний','Отправить заказчику'],note:'Круги 1 и 2 бесплатно. 3-й круг и замена оборудования вне ТЗ — платно: цену и счёт ставит Александр, работу начинаем после оплаты.'},
  app:{t:'Согласование проектов',c:'v',steps:['Проект отправлен заказчику','Ждём ответ — 5 р.д.','На 6-й р.д. звоним','Согласован или есть замечания'],note:'Есть замечания — они уходят в «Корректировки». Согласован — проект переходит в «Сдачу».'},
  hand:{t:'Сдача проектов',c:'gr',steps:['Проект согласован','Отметить «Работа сдана»','У Александра задача: счёт на остаток'],note:'Заказчик согласовал — отметьте «Работа сдана». Дальше счёт выставляет Александр.'}
@@ -96,7 +96,7 @@ function reason(t){
   if(d>10)return ['n','ТЗ на паузе: собирается '+d+' р.д.'];
   if(d>5)return ['o','ТЗ собирается '+d+' р.д. при норме 5'];
   if(d===5)return ['o','Последний день нормы: 5-й р.д. сбора ТЗ'];
-  if(r.stage==='new')return ['b','Пришла предоплата по КП '+r.kp+': форму ТЗ отправляем в тот же день'];
+  if(r.stage==='new')return ['b','Пришла предоплата по КП '+r.kp+': проверьте отправку шаблона Александром и уточните срок возврата формы'];
   if(r.stage==='visit'&&r.visit&&r.visit.state==='plan'&&isToday(r.visit.d))return ['b','Выезд сегодня, едет '+r.visit.who+'. Материалы — в течение 1 р.д.'];
   return ['n',r.blk?'Тормозит: '+r.blk.toLowerCase():'Шаг по плану на сегодня'];
 }
@@ -145,7 +145,7 @@ function fwdRow(f){
 }
 var TF='all',SUMOPEN=false;
 function waitM(f){if(f.wait_minutes!=null)return f.wait_minutes;var m=f.since===T0?NOWM-mins(f.st):(18*60-mins(f.st))+(NOWM-9*60)+(wd(pd(f.since),TODAY)-1)*540;return Math.max(0,m);}
-function myRow2(x){var me=x.from==='сама';if(x.visit && !x.ok)return '<div class="my2">'+typeCell('task','Выезд','mine:'+x.id)+'<div>↗</div><div><a href="./index.html#/visits?v='+Number(x.visit)+'" target="_parent">'+esc(x.t)+'</a></div><div>Выезды</div><div>'+dueW(x.sd)+'</div></div>';return '<div class="my2'+(x.ok?' dn':'')+'">'+typeCell('task','Задача','mine:'+x.id)+'<div><button type="button" class="cb'+(x.ok?' on':'')+'" data-my="'+x.id+'" aria-label="Отметить выполненной">'+(x.ok?'✓':'')+'</button></div><div><span class="mt">'+esc(x.t)+(x.dispatch&&!x.ok?' <button type="button" class="b gr sm" data-my="'+x.id+'" data-tip="Начать согласование с даты фактической отправки.">Отправила заказчику</button>':'')+'</span>'+(x.isNew&&!x.ok?'<span class="newp">новая от коллеги</span>':'')+'</div><div>'+(me?'<span class="sb">я сама</span>':'<span class="whoto sm">'+staffAvatar(x.from)+''+esc(x.from)+'</span>')+'</div><div>'+dueW(x.sd)+'</div></div>';}
+function myRow2(x){var me=x.from==='сама';if(x.visit && !x.ok)return '<div class="my2">'+typeCell('task','Выезд','mine:'+x.id)+'<div>↗</div><div><a href="./index.html#/visits?v='+Number(x.visit)+'" target="_parent">'+esc(x.t)+'</a></div><div>Выезды</div><div>'+dueW(x.sd)+'</div></div>';return '<div class="my2'+(x.ok?' dn':'')+'">'+typeCell('task','Задача','mine:'+x.id)+'<div><button type="button" class="cb'+(x.ok?' on':'')+'" data-my="'+x.id+'" aria-label="Отметить выполненной">'+(x.ok?'✓':'')+'</button></div><div><span class="mt">'+esc(x.t)+(x.dispatch&&!x.ok?' <button type="button" class="b gr sm" data-my="'+x.id+'" data-tip="Отметьте фактическую отправку проекта. Если приложили акт, подтвердите это в форме.">Отправила заказчику</button>':'')+'</span>'+(x.isNew&&!x.ok?'<span class="newp">новая от коллеги</span>':'')+'</div><div>'+(me?'<span class="sb">я сама</span>':'<span class="whoto sm">'+staffAvatar(x.from)+''+esc(x.from)+'</span>')+'</div><div>'+dueW(x.sd)+'</div></div>';}
 function renderToday(){
   var L=tasks(),open=L.filter(function(t){return !t.done;}),dn=L.filter(function(t){return t.done;});
   var b1=open.filter(function(t){return t.lvl===1;});
