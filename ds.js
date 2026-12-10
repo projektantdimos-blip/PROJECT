@@ -1378,6 +1378,20 @@
     var f = kpFlt(); f[{ kpFrom: "from", kpTo: "to", kpBy: "by" }[id]] = e.target.value; paint();
   });
   function kpTotal() { return (S.kpf ? S.kpf.items : []).reduce(function (a, i) { return a + (i.on ? (+i.price || 0) : 0); }, 0); }
+  function kpAdvancePercent(form) {
+    if (form.pay === "custom") return Math.max(0, Math.min(100, Math.round(Number(form.advpct) || 0)));
+    return form.pay === "post100" ? 0 : Number(form.pay.slice(3));
+  }
+  function kpTotalsHtml(form) {
+    var total = kpTotal(), percent = kpAdvancePercent(form);
+    var rawAdvance = total * (percent / 100);
+    var advance = Math.round(rawAdvance);
+    // В реестре КП мост округляет половину рубля до ближайшего чётного рубля.
+    if (rawAdvance % 1 === 0.5 && advance % 2 !== 0) advance -= 1;
+    var detail = percent ? "Аванс " + money(advance) + ", остаток по акту " + money(total - advance)
+      : "Без аванса, оплата по акту " + money(total);
+    return '<small>Итого</small><b id="kTotal" style="font-size:1.3rem">' + money(total) + "</b><div>" + detail + "</div>";
+  }
   function kpcInit() {
     if (S.kpf) return;
     S.kpf = { id: 0, customer_id: 0, customer_text: "", object: "", pay: "adv50", advpct: 40, pay_text: "", err: "", items: [] };
@@ -1392,8 +1406,7 @@
     var p = pos();
     if (!(p === "owner" || p === "sales" || p === "ops")) return '<div class="head"><div><h1>Конструктор КП</h1></div></div><div class="note">Раздел недоступен для вашей роли.</div>';
     kpcInit();
-    var f = S.kpf, cs = S.customers || [], total = kpTotal(), pay = PAYS.filter(function (x) { return x[0] === f.pay; })[0] || PAYS[0];
-    var pct = f.pay === "adv50" ? 0.5 : f.pay === "adv30" ? 0.3 : f.pay === "adv100" ? 1 : f.pay === "custom" ? Math.max(0, Math.min(100, +f.advpct || 0)) / 100 : 0, adv = Math.round(total * pct);
+    var f = S.kpf, cs = S.customers || [];
     var inpS = 'style="border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--surface);color:var(--ink)"';
     var lines = f.items.map(function (i, idx) {
       return '<div class="dsv on" style="display:grid;grid-template-columns:1fr 112px auto;gap:6px;align-items:start">'
@@ -1418,7 +1431,7 @@
       + (f.pay === "custom" ? '<div class="fld"><label>Аванс, % (остаток по акту)</label><input type="number" min="0" max="100" step="1" data-kf="advpct" value="' + E(f.advpct) + '"></div>' : "")
       + '<div class="fld"><label>Условия оплаты текстом <small style="color:var(--muted)">(необязательно: если заполнено, попадёт в КП вместо стандартной формулировки)</small></label>'
       + '<textarea rows="2" data-kf="pay_text" placeholder="Например: 30% аванс, 40% после согласования, 30% после передачи комплекта">' + E(f.pay_text || "") + "</textarea></div>"
-      + '<div class="dbox"><small>Итого</small><b id="kTotal" style="font-size:1.3rem">' + money(total) + "</b>" + (adv ? "<div>Аванс " + money(adv) + ", остаток по акту " + money(total - adv) + "</div>" : "<div>Без аванса, оплата по акту</div>") + "</div>"
+      + '<div class="dbox" id="kpTotals">' + kpTotalsHtml(f) + "</div>"
       + (f.err ? '<div class="err">' + E(f.err) + "</div>" : "")
       + (f.id ? '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" data-ksave="draft">Сохранить изменения</button>' + (/^(Обращение|Сбор вводных)$/.test(f.status || "") ? '<button class="btn ghost" data-ksave="send">Сохранить и выставить КП</button>' : "") + '<button class="btn ghost" data-kpcancel="1">Отмена</button></div></div>'
         : '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" data-ksave="send">Выставить КП</button><button class="btn ghost" data-ksave="draft">Сохранить черновик</button></div></div>');
@@ -1443,7 +1456,8 @@
     var f = S.kpf;
     var items = f.items.filter(function (i) { return i.on && i.name && +i.price > 0; }).map(function (i) { return { name: i.name, price: +i.price }; });
     if (!items.length) { f.err = "Отметьте хотя бы одну услугу с ценой"; return paint(); }
-    var payCode = f.pay === "custom" ? ((+f.advpct || 0) <= 0 ? "post100" : "adv" + Math.min(100, Math.round(+f.advpct))) : f.pay;
+    var percent = kpAdvancePercent(f);
+    var payCode = percent ? "adv" + percent : "post100";
     api(f.id ? "/kp/" + f.id : "/kp", { customer_id: f.customer_id || 0, customer_text: f.customer_id ? "" : (f.customer_text || ""), object: f.object, services: items, pay: payCode, pay_text: f.pay_text || "", send: !!send }).then(function (saved) {
       var was = f.id; S.kpf = null; toast(was ? "КП изменено" : (send ? "КП выставлено и добавлено в реестр" : "Черновик сохранён в реестре")); location.hash = "#/commerce-kp/" + saved.id;
     }, function (er) { f.err = String(er); paint(); });
@@ -2078,7 +2092,10 @@
     if (kf && S.kpf) {
       var kp_ = kf.split(".");
       if (kp_[0] === "i") S.kpf.items[+kp_[1]][kp_[2]] = kp_[2] === "price" ? (+e.target.value || 0) : e.target.value; else S.kpf[kp_[0]] = e.target.value;
-      if (kp_[0] === "i" && kp_[2] === "price") { var tt = document.getElementById("kTotal"); if (tt) tt.textContent = money(kpTotal()); }
+      if ((kp_[0] === "i" && kp_[2] === "price") || kf === "advpct") {
+        var totals = document.getElementById("kpTotals");
+        if (totals) totals.innerHTML = kpTotalsHtml(S.kpf);
+      }
       return;
     }
     var ctp = e.target.dataset && e.target.dataset.ctp;
