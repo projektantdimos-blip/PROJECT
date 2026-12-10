@@ -37,7 +37,8 @@ var HT={'Проект':'Номер проекта и номер КП, из ко�
 function disabled(value){return value ? " disabled" : "";}
 function hdr(){return '<div class="tr hd">'+['№','Проект','Заказчик<small>объект · вид работ · кто заполняет</small>','Пришло из продаж','Этап','На сборе<small>р.д.</small>','Последний контакт','Что тормозит','Следующий шаг<small>и дата</small>','Вопросы<small>по ТЗ</small>','Действия'].map(function(x){return '<span class="c">'+x+'</span>';}).join('')+'</div>';}
 function stageCell(r){
-  var s=STAGE[r.stage];
+  var s=Object.prototype.hasOwnProperty.call(STAGE,r.stage) ? STAGE[r.stage] :
+    ['Этап не указан','#edf0f2','#45505c','Выберите актуальный этап ТЗ.'];
   if(ED&&ED.p===r.p&&ED.f==='st'){
     return '<span class="edb">'+Object.keys(STAGE).filter(function(k){return k!==r.stage&&k!=='ready';}).map(function(k){return '<button type="button" class="op" data-stg="'+r.p+'|'+k+'">'+(k==='done'?'→ Передать в проектирование':STAGE[k][0])+'</button>';}).join('')+'<button type="button" class="ex" data-ed="">отмена</button></span>';
   }
