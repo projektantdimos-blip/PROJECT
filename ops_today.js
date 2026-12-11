@@ -58,7 +58,29 @@ document.addEventListener('mouseover',showHint);
 document.addEventListener('focusin',showHint);
 for(const event of ['scroll','focusout','mouseleave'])document.addEventListener(event,()=>{$('tipb').hidden=true;},true);
 function msg(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(msg.timer);msg.timer=setTimeout(()=>$('toast').hidden=true,5000);}
-async function load(){try{paint(preview||await api('/today/ops'));}catch(e){$('view').textContent='Не удалось загрузить окно: '+e.message;}}
+let loadSequence=0;
+function canRefresh(){
+  return !document.hidden&&!busy&&!ED&&!document.querySelector('dialog[open]')&&!$('ovl').children.length;
+}
+async function load(background=false){
+  const seq=++loadSequence;
+  try{
+    const snapshot=preview||await api('/today/ops');
+    if(seq===loadSequence&&(!background||canRefresh()))paint(snapshot);
+  }catch(e){
+    if(seq===loadSequence&&!background)$('view').textContent='Не удалось загрузить окно: '+e.message;
+  }
+}
+let checkingTz=false;
+async function refreshTzInbox(){
+  if(checkingTz||!data?.tz_inbox_version||!canRefresh())return;
+  checkingTz=true;
+  try{
+    const {version}=await api('/today/ops/tz-inbox-version');
+    if(version!==data.tz_inbox_version&&canRefresh())await load(true);
+  }catch(e){ /* Следующий опрос повторит проверку при восстановлении соединения. */ }
+  finally{checkingTz=false;}
+}
 function field(name,label,type='text',options=[],value='',required=true,placeholder=''){
   const attrs=' name="'+name+'" placeholder="'+esc(placeholder)+'" '+(name==='due'?'min="'+T0+'" ':'')+(required?'required':'');
   const input=(options.length||type==='')?'<select'+attrs+'>'+options.map(o=>{const [v,t]=Array.isArray(o)?o:[o,o];return '<option value="'+esc(v)+'">'+esc(t)+'</option>';}).join('')+'</select>':
@@ -269,5 +291,9 @@ document.addEventListener('click',async e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('ovl').replaceChildren();});
 load();
 if(!preview)api("/today/ops/pending").then(rows=>{const pending=rows.filter(x=>x.state==="pending").pop();if(pending)watchPending(pending,"Действие принято");}).catch(e=>msg(e.message));
-if(!preview)setInterval(()=>{if(!document.hidden&&!busy&&!ED&&!document.querySelector('dialog[open]')&&!$('ovl').children.length)load();},60000);
+if(!preview){
+  setInterval(refreshTzInbox,2000);
+  document.addEventListener('visibilitychange',refreshTzInbox);
+  setInterval(()=>{if(canRefresh())load(true);},60000);
+}
 

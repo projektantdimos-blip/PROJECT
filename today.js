@@ -49,7 +49,7 @@
       S.rop = false;
       if (!el.querySelector("iframe[data-ops-day]") || S.uid !== C.me.id) {
         S.uid = C.me.id; S.d = null;
-        el.innerHTML = '<iframe data-ops-day title="Сегодня — операционный менеджер" src="ops_today.html?v=20261210salesflow" style="display:block;width:100%;height:calc(100vh - 76px);min-height:440px;border:0"></iframe>';
+        el.innerHTML = '<iframe data-ops-day title="Сегодня — операционный менеджер" src="ops_today.html?v=20261211tz" style="display:block;width:100%;height:calc(100vh - 76px);min-height:440px;border:0"></iframe>';
       }
       return;
     }
@@ -868,7 +868,7 @@
       if (!project) return;
       const designer=S.d.pos==="designer";
       const goodHint="Руководитель увидит, что ТЗ проверено. Проект перейдёт в «Начать работу» — в день старта берёте его в работу сами.";
-      const badHint="Операционный менеджер получит задачу запросить недостающие данные."+(designer?" Когда данные придут, проверьте ещё раз.":"");
+      const badHint="После сохранения номер заказа и ваш текст появятся у операционного менеджера в «Вопросы вам от коллег»."+(designer?" Когда данные придут, проверьте ещё раз.":"");
       const details=[project.object,project.systems];
       if(designer){if(project.start)details.push("старт "+dm(project.start));if(project.due_date)details.push("договор "+dm(project.due_date));}
       todayDialog({role:S.d.pos,title:"Проверка ТЗ · №"+project.number,subtitle:details.filter(Boolean).join(" · "),
