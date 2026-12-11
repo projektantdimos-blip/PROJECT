@@ -437,8 +437,9 @@ function windowHtml(o) {
     nx = '<div class="next"><div style="flex:1"><b>Срочность</b></div><button class="btn ghost" data-urgent="' + (o.urgent ? 0 : 1) + '">⚡ ' + (o.urgent ? "Снять срочность" : "Срочная") + "</button></div>";
   }
   var menuOn = canMenu(), tabs = menuOn ? [["info", "Меню задачи"], ["inf2", "Информация"]] : [["info", "Информация"]];
-  if (TZ_TAB && ["owner", "ops", "sales", "design"].indexOf(p) >= 0) tabs.push(["tz", "Тех. задание"]);
-  if (!TZ_TAB && S.tab === "tz") S.tab = "info";            // вкладка спрятана: на неё не попасть и по старым кнопкам «Открыть» из списка ТЗ
+  var showTz = (TZ_TAB || location.hash === "#/task/" + o.id + "/tz") && ["owner", "ops", "sales", "design"].includes(p);
+  if (showTz) tabs.push(["tz", "Тех. задание"]);
+  if (!showTz && S.tab === "tz") S.tab = "info";
   tabs.push(["rounds", ((o.parts || []).length ? "Разделы и корректировки" : "Корректировки") + (o.fix_total || (o.parts || []).length ? " (" + ((o.fix_total || 0) + (o.parts || []).length) + ")" : "")]);
   tabs.push(["log", "История"]);
   if (menuOn && S.tab === "info") { if (!S.oe || S.oe.id !== o.id) oeSnap(o); else oeRebase(o); }

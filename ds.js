@@ -213,7 +213,12 @@
     if (!el) return;
     S.mount = { kind: kind, el: el };
     var m = /^#\/task\/(\d+)/.exec(location.hash);
-    if (m) S.open = +m[1];
+    var registryChecklist = m && location.hash === "#/task/" + m[1] + "/tz";
+    if (m) {
+      if (registryChecklist) { S.tab = "tz"; S.tz = null; }
+      else if (S.open !== +m[1] || S.tab === "tz") S.tab = "info";
+      S.open = +m[1];
+    }
     var mt = /^#\/t\/(\d+)/.exec(location.hash);           // оповещение о задаче: окно задачи (папка на сервере, потом задача в CRM)
     if (mt) { S.topen = +mt[1]; S.open = null; }
     if (!C || !C.loggedIn()) {
@@ -223,7 +228,7 @@
       setModal("");
       return;
     }
-    var key = kind + "|" + (el.id || "");
+    var key = kind + "|" + (el.id || "") + (registryChecklist ? location.hash : "");
     if (S.mounting === key) return;                // этот экран уже загружается (при запуске его открывают подряд несколько раз) — без второй загрузки
     S.mounting = key;
     if (S.orders == null) { el.innerHTML = '<div class="ds dspage"><div class="loading">Загружаю…</div></div>'; }
@@ -231,6 +236,7 @@
     var jobs = [S.orders == null || kind === "load" ? load() : null], add = function (f) { jobs.push(f()); };
     if (kind === "tasks" && KP_POS.indexOf(pos()) >= 0) add(loadKp);
     if (kind === "tasks") add(loadComments);
+    if (registryChecklist) add(function () { return loadTzItem(+m[1]); });
     if (kind === "week" && pos() !== "norm") add(loadWeek);
     if (kind === "scripts") add(loadScripts);
     if (kind === "risk") add(loadRisk);
@@ -568,6 +574,7 @@
       var rem = r.kind === "fix" ? '<div class="rdrem">' + (r.remarks ? E(r.remarks) : '<i style="color:var(--muted)">Замечания не записаны</i>') + "</div>"
         + '<div class="rdplan">' + (r.category ? '<span class="pill info">' + E(r.category) + "</span> " : '<span class="pill warn">категория не указана</span> ') + (r.cause ? E(r.cause) : "") + (r.paid ? ' · <b>платная</b>' : "") + "</div>" : "";
       var ed = "";
+      var canPlan = !o.manual_workflow || pos() === "owner" || pos() === "design";
       if (r.kind === "part") {                    // раздел-подзадача: свой исполнитель и срок; сдаёт исполнитель раздела или руководитель
         rem = "";
         var mineP = d.can_edit || (r.executor_id && r.executor_id === d.me);
@@ -580,15 +587,15 @@
         return '<div class="rdcard part' + (r.open ? " open" : "") + '"><div class="rdh"><b>' + E(r.title) + "</b>" + (r.delivered ? '<span class="pill ok">сдан</span>' : r.executor_id ? rdPill(r) : '<span class="pill warn">исполнитель не назначен</span>') + "</div>" + facts + plan + who + ed + "</div>";
       }
       if (r.kind === "fix" && d.can_edit) {
-        ed = rd.edit === r.id ? '<div class="rdform"><div class="fld"><label>Замечания заказчика</label><textarea rows="3" data-rdf="remarks">' + E(r.remarks || "") + "</textarea></div>"
+        ed = rd.edit === r.id ? '<div class="rdform"><div class="fld"><label>Замечания заказчика</label><textarea rows="4" maxlength="2000" placeholder="Каждый пункт с новой строки" data-rdf="remarks">' + E(r.remarks || "") + "</textarea></div>"
           + '<div class="g2f"><div class="fld"><label>Категория</label><select data-rdf="category"><option value="">—</option>' + FIX_CAT.map(function (x) { return '<option' + (x === r.category ? " selected" : "") + ">" + E(x) + "</option>"; }).join("") + "</select></div>"
           + '<div class="fld"><label>Причина</label><select data-rdf="cause"><option value="">—</option>' + FIX_CAUSE.map(function (x) { return '<option' + (x === r.cause ? " selected" : "") + ">" + E(x) + "</option>"; }).join("") + "</select></div></div>"
           + '<div class="fld"><label>Платная корректировка</label><select data-rdf="paid"><option value="0">Нет</option><option value="1"' + (r.paid ? " selected" : "") + ">Да</option></select></div>"
-          + '<div class="g2f"><div class="fld"><label>Начало</label><input type="date" data-rdf="plan_start" value="' + E(r.plan_start || "") + '"></div><div class="fld"><label>Срок, рабочих дней</label><input type="number" min="1" max="120" data-rdf="workdays" placeholder="напр. 3"></div></div>'
+          + (canPlan ? '<div class="g2f"><div class="fld"><label>Начало</label><input type="date" data-rdf="plan_start" value="' + E(r.plan_start || "") + '"></div><div class="fld"><label>Срок, рабочих дней</label><input type="number" min="1" max="120" data-rdf="workdays" placeholder="напр. 3"></div></div>'
           + '<div class="fld"><label>или срок датой</label><input type="date" data-rdf="plan_end" value="' + E(r.plan_end || "") + '"></div>'
-          + '<div class="fld"><label>Исполнитель (кому поставить работу)</label><select data-rdf="executor_id"><option value="0">— не менять —</option>' + people.map(function (u) { return '<option value="' + u.id + '"' + (u.id === +r.executor_id ? " selected" : "") + ">" + E(u.name) + "</option>"; }).join("") + "</select></div>"
+          + '<div class="fld"><label>Исполнитель (кому поставить работу)</label><select data-rdf="executor_id"><option value="0">— не менять —</option>' + people.map(function (u) { return '<option value="' + u.id + '"' + (u.id === +r.executor_id ? " selected" : "") + ">" + E(u.name) + "</option>"; }).join("") + "</select></div>" : "")
           + '<div style="display:flex;gap:8px"><button class="btn primary sm" data-rdsave="' + r.id + '">Сохранить</button><button class="btn ghost sm" data-rdedit="0">Отмена</button></div></div>'
-          : '<button class="btn ghost sm" data-rdedit="' + r.id + '">✎ Сроки и категория</button>';
+          : '<button class="btn ghost sm" data-rdedit="' + r.id + '">' + (canPlan ? "✎ Сроки и категория" : "✎ Замечания и категория") + "</button>";
       }
       return '<div class="rdcard ' + r.kind + (r.open ? " open" : "") + '"><div class="rdh"><b>' + E(r.title) + "</b>" + rdPill(r) + "</div>" + facts + plan + who + rem + ed + "</div>";
     }).join("");
@@ -770,7 +777,7 @@
       + pzRow
       + '<label class="tm-l">Стадия' + (pz ? ' <small style="font-weight:400;color:var(--muted)">· задача на паузе: сначала «Вернуть»</small>' : "") + '</label><div class="tm-chips">' + stages.filter(function (s) { return s !== PAUSE; }).map(function (s) {
         return '<button type="button" class="tmchip ' + (s === (pz ? srv.pause_from : o.stage) ? "on" : "") + '" data-tmstage="' + E(s) + '"' + (pz ? ' disabled title="Сначала «Вернуть»" style="opacity:.55;cursor:not-allowed"' : "") + '><i style="background:' + (STAGE_COLOR[s] || "#999") + '"></i>' + E(s) + "</button>"; }).join("") + "</div>"
-      + (o.stage === "Корректировка" && (find(o.id) || {}).stage !== "Корректировка" ? '<div class="g2f">' + (o.manual_workflow ? "" : tmInp("Срок корректировки, рабочих дней", "fix_days", "number")) + '<div class="fld"><label>Замечания заказчика</label><input data-oe="fix_remarks" value="' + E(o.fix_remarks || "") + '" ' + OE_FIELD + "></div></div>"
+      + (o.stage === "Корректировка" && (find(o.id) || {}).stage !== "Корректировка" ? '<div class="g2f">' + (o.manual_workflow ? "" : tmInp("Срок корректировки, рабочих дней", "fix_days", "number")) + '<div class="fld"><label>Замечания заказчика</label><textarea data-oe="fix_remarks" rows="4" maxlength="2000" placeholder="Каждый пункт с новой строки" ' + OE_FIELD + ">" + E(o.fix_remarks || "") + "</textarea></div></div>"
         + '<div class="fld"><label>Категория корректировки</label><select data-oe="fix_cat" ' + OE_FIELD + '><option value="">—</option>' + FIX_CAT.map(function (x) { return "<option" + (x === o.fix_cat ? " selected" : "") + ">" + E(x) + "</option>"; }).join("") + "</select></div>" : "")
       + '<div class="g2f">' + tmInp("№ задачи", "number", "", !full) + '<div class="fld"><label>Ответственный</label><select data-oe="executor_id" ' + OE_FIELD + '><option value="0">— не назначен —</option>' + people.map(function (u) { return '<option value="' + u.id + '"' + (u.id === +o.executor_id ? " selected" : "") + ">" + E(u.name) + "</option>"; }).join("") + "</select></div></div>"
       + ((o.parts || []).filter(function (x) { return !x.delivered; }).length ? '<div class="g2f">' + o.parts.filter(function (x) { return !x.delivered; }).map(function (x) {
@@ -1541,7 +1548,7 @@
       }).join("") || '<tr><td colspan="7">Задач на стадиях до проектирования нет</td></tr>') + "</table></div>";
   }
   function loadTzItem(id) {
-    return api("/orders/" + id + "/tz").then(function (r) { S.tz = r; }, function (e) { S.tz = { err: String(e) }; });
+    return api("/orders/" + id + "/tz").then(function (r) { if (S.open === id) S.tz = r; }, function (e) { if (S.open === id) S.tz = { err: String(e) }; });
   }
   function tzCall(path, body) {
     return api(path, body).then(function () { return loadTzItem(S.open); }).then(function () { S.orders = null; return load(); }).then(function () { return S.open ? api("/orders/" + S.open + "/history").then(function (h) { S.history = h; }, function () { S.history = []; }) : null; })
@@ -1562,7 +1569,7 @@
           + (r.can_edit && i.custom ? ' <button class="btn ghost sm" data-tzdel="' + i.idx + '">✕</button>' : "") + "</div>";
       }).join("")
       + ""
-      + (r.stage === "Сбор данных" && r.can_edit ? '<div class="note">Когда закрыты все пункты, задача сама перейдёт в «Готов к проектированию».</div>' : "") + "</div>" + tzReturnBox(r);
+      + (r.stage === "Сбор данных" && r.can_edit ? '<div class="note">Когда закрыты все пункты, задача сама перейдёт в «Готов к проектированию».</div>' : "") + (location.hash === "#/task/" + S.open + "/tz" ? '<a class="btn ghost sm" href="#/tz-registry">В реестр ТЗ</a>' : "") + "</div>" + tzReturnBox(r);
   }
   var TZ_RET = ["Скан вместо файла", "Нет планов", "Нет ТУ", "Противоречия", "Неполные данные", "Другое"];
   function tzReturnBox(r) {
@@ -1835,7 +1842,7 @@
     var bg = e.target.getAttribute && e.target.getAttribute("data-bg");
     if (bg) return;                                    // щелчок мимо окна его не закрывает: набранное не теряется, закрыть — крестиком или «Отмена»
     if (e.target.closest("[data-trbox]") && !e.target.closest("[data-trsend]")) return;      // поле ответа в карточке задачи
-    var t = e.target.closest("[data-ostart],[data-tack],[data-nfstart],[data-trep],[data-trsend],[data-who],[data-showclosed],[data-osel],[data-oselx],[data-oview],[data-gmore],[data-kpgo],[data-open],[data-close],[data-tab],[data-kb],[data-go],[data-urgent],[data-pay],[data-act],[data-new],[data-create],[data-tdone],[data-otype],[data-tile],[data-ostage],[data-ld],[data-edit],[data-saveplan],[data-csel],[data-cnew],[data-cadd],[data-cdel],[data-csave],[data-wmark],[data-woff],[data-wnav],[data-kpstatus],[data-kpcontract],[data-kptouch],[data-ksv],[data-ksave],[data-kcust],[data-kadd],[data-kdel],[data-ctmake],[data-ctsign],[data-ctpick],[data-rpkind],[data-rpnav],[data-rppub],[data-rpdl],[data-stnav],[data-stcsv],[data-pradd],[data-prdel],[data-prsave],[data-prreset],[data-doc],[data-compsave],[data-stsave],[data-aurun],[data-audload],[data-audlist],[data-audclose],[data-onrun],[data-onassign],[data-onignore],[data-tstate],[data-flstep],[data-fltab],[data-tzset],[data-tzadd],[data-tzdel],[data-tzremind],[data-tzopen],[data-ldn],[data-chatopen],[data-mt],[data-kpdel],[data-kt],[data-kpadd],[data-pcadd],[data-pcreset],[data-ctsvdel],[data-ctsvnew],[data-ctparty],[data-pt],[data-ppsave],[data-ppreset],[data-ccadd],[data-ccdel],[data-cckp],[data-ccreset],[data-ntopen],[data-ntsave],[data-lead],[data-cmtoggle],[data-cmsend],[data-cmdel],[data-tmopen],[data-tmstage],[data-pzopen],[data-pzx],[data-pzsave],[data-pzback],[data-tmprio],[data-tmurg],[data-tmcopy],[data-tmclose],[data-ldz],[data-ldmenu],[data-ldp],[data-tedit],[data-tdel],[data-tesave],[data-oesave],[data-oedel],[data-view],[data-scnew],[data-scsel],[data-scfpick],[data-scfopen],[data-scfdl],[data-scfdel],[data-scsave],[data-scdel],[data-sccopy],[data-kparch],[data-kptab]");
+    var t = e.target.closest("[data-ostart],[data-tack],[data-nfstart],[data-trep],[data-trsend],[data-who],[data-showclosed],[data-osel],[data-oselx],[data-oview],[data-gmore],[data-kpgo],[data-open],[data-close],[data-tab],[data-kb],[data-go],[data-urgent],[data-pay],[data-act],[data-new],[data-create],[data-tdone],[data-otype],[data-tile],[data-ostage],[data-ld],[data-edit],[data-saveplan],[data-csel],[data-cnew],[data-cadd],[data-cdel],[data-csave],[data-wmark],[data-woff],[data-wnav],[data-kpstatus],[data-kpcontract],[data-kptouch],[data-ksv],[data-ksave],[data-kcust],[data-kadd],[data-kdel],[data-cmode],[data-ctstandalone],[data-ctmake],[data-ctsign],[data-ctpick],[data-rpkind],[data-rpnav],[data-rppub],[data-rpdl],[data-stnav],[data-stcsv],[data-pradd],[data-prdel],[data-prsave],[data-prreset],[data-doc],[data-compsave],[data-stsave],[data-aurun],[data-audload],[data-audlist],[data-audclose],[data-onrun],[data-onassign],[data-onignore],[data-tstate],[data-flstep],[data-fltab],[data-tzset],[data-tzadd],[data-tzdel],[data-tzremind],[data-tzopen],[data-ldn],[data-chatopen],[data-mt],[data-kpdel],[data-kt],[data-kpadd],[data-pcadd],[data-pcreset],[data-ctsvdel],[data-ctsvnew],[data-ctparty],[data-pt],[data-ppsave],[data-ppreset],[data-ccadd],[data-ccdel],[data-cckp],[data-ccreset],[data-ntopen],[data-ntsave],[data-lead],[data-cmtoggle],[data-cmsend],[data-cmdel],[data-tmopen],[data-tmstage],[data-pzopen],[data-pzx],[data-pzsave],[data-pzback],[data-tmprio],[data-tmurg],[data-tmcopy],[data-tmclose],[data-ldz],[data-ldmenu],[data-ldp],[data-tedit],[data-tdel],[data-tesave],[data-oesave],[data-oedel],[data-view],[data-scnew],[data-scsel],[data-scfpick],[data-scfopen],[data-scfdl],[data-scfdel],[data-scsave],[data-scdel],[data-sccopy],[data-kparch],[data-kptab]");
     if (!t) return;
     var d = t.dataset;
     if (d.close) return closeAll();
@@ -2043,6 +2050,18 @@
     var o = find(S.open); if (!o) return;
     if (d.go) {
       if (busyNow()) return toast("Подождите: предыдущее действие ещё выполняется");
+      if (d.go === "Корректировка") {
+        return todayDialog({role: pos(), title: "Замечания заказчика · №" + o.number,
+          fields: '<label>Каждый пункт с новой строки *<textarea name="fix_remarks" rows="5" required maxlength="2000"></textarea></label>',
+          submitLabel: "Передать на корректировку", onSubmit: async function (values) {
+            var remarks = values.fix_remarks.trim();
+            if (!remarks) throw Error("Введите замечания заказчика");
+            await api("/orders/" + o.id + "/stage", {stage: "Корректировка", fix_remarks: remarks});
+            S.rd = null;
+            DS.reload();
+            toast("Замечания переданы на корректировку");
+          }});
+      }
       var ex = document.getElementById("dsExec"), id = ex ? +ex.value : 0;
       if (d.needexec && !id && !o.executor_id) return toast("Сначала выберите исполнителя");
       t.disabled = true; t.textContent = "Передаю…";                          // сразу видно, что нажатие принято

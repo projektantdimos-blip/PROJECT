@@ -284,6 +284,15 @@ document.addEventListener('click',async e=>{
        setup(form){form.elements.form.max=T0;form.elements.handed_on.max=T0;form.elements.comment.placeholder="Необязательно";form.elements.comment.maxLength=300;
          form.elements.form.onchange=()=>{form.elements.handed_on.min=form.elements.form.value;};},
        onSubmit:async v=>{await change({...payload,...v,confirm:checklist.map(i=>i.idx)});ED=null;paint(data);}});
+   }else if(ED.a==='Получила замечания'){
+     const project=TZ.find(r=>r.p===t.p);
+     opsDialog({role:'ops',title:'Замечания заказчика · №'+project.number,
+       fields:'<label class="fld">Каждый пункт с новой строки *<textarea name="fix_remarks" rows="5" required maxlength="2000"></textarea></label>',
+       submitLabel:'Передать на корректировку',onSubmit:async v=>{
+         const remarks=v.fix_remarks.trim();
+         if(!remarks)throw Error('Введите замечания заказчика');
+         await change({...payload,fix_remarks:remarks});ED=null;paint(data);
+       }});
    }else{busy=true;try{await change(payload);ED=null;paint(data);}finally{busy=false;}}
  }
  }catch(err){msg(err.message||String(err));}

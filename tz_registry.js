@@ -131,9 +131,9 @@ function modal(){
   var h='';
   if(M.t==='hand'){var r=tz(M.p);
     h='<div class="ov"><div class="md" role="dialog" aria-modal="true" aria-labelledby="mt"><div class="mh"><div><h3 id="mt">Передать в проектирование · №'+esc(r.number||r.p)+'</h3><p>'+esc(r.cu)+' · '+esc(r.wk)+' · на сборе '+daysOf(r)+' р.д.</p>'+(!r.can_handoff?'<p>Завершите чек-лист ТЗ в карточке. Затем здесь можно сохранить дату получения и отметку о проверке.</p>':'')+'</div><button type="button" class="x" data-close aria-label="Закрыть">×</button></div><div class="mb">'+
-     '<div class="row2"><label class="fld"><span>Форма ТЗ получена <i>*</i></span><input type="date" id="hf" value="'+(M.f||'')+'" max="'+T0+'"></label><label class="fld"><span>Передано</span><input type="date" id="hd" value="'+(M.hd||T0)+'" max="'+T0+'"></label></div>'+
-     '<label class="fld"><span>Комментарий</span><textarea id="hc" maxlength="500" placeholder="Необязательно">'+esc(M.comment||'')+'</textarea></label>'+(M.err?'<span class="err">'+M.err+'</span>':'')+
-     '</div><div class="mf"><button type="button" class="b" data-close>Отмена</button>'+(r.can_handoff?'<button type="button" class="b gr" id="hsave">Сохранить</button>':'<button type="button" class="b gr" data-order="'+r.p+'">Открыть чек-лист в заказе</button>')+'</div></div></div>';
+     (r.can_handoff ? '<div class="row2"><label class="fld"><span>Форма ТЗ получена <i>*</i></span><input type="date" id="hf" value="'+(M.f||'')+'" max="'+T0+'"></label><label class="fld"><span>Передано</span><input type="date" id="hd" value="'+(M.hd||T0)+'" max="'+T0+'"></label></div>'+
+     '<label class="fld"><span>Комментарий</span><textarea id="hc" maxlength="500" placeholder="Необязательно">'+esc(M.comment||'')+'</textarea></label>' : '')+(M.err?'<span class="err">'+esc(M.err)+'</span>':'')+
+     '</div><div class="mf"><button type="button" class="b" data-close>Отмена</button>'+(r.can_handoff?'<button type="button" class="b gr" id="hsave">Сохранить</button>':'<button type="button" class="b gr" data-checklist="'+r.p+'">Открыть чек-лист в заказе</button>')+'</div></div></div>';
   }
   if(M.t==='q'){
     var kinds=[['cu','Возврат заказчику'],['cu','Вопрос заказчика'],['pr','Возврат от проектировщика'],['pr','Вопрос проектировщика']];
@@ -250,7 +250,7 @@ function openHand(p){
   ED=null;
   M={t:'hand',p:p,f:r.form,hd:r.handed,iv:r.ivanOk,comment:r.handoffComment};
   render();
-  $("hf").focus();
+  ($("hf") || document.querySelector("[data-checklist]")).focus();
 }
 function saveStep(p,due){
   var step=$('sst').value.trim();
@@ -267,6 +267,7 @@ document.addEventListener('click',function(e){
   if(!b||b.disabled||!T0)return;
   var d=b.dataset, split, p;
   if(d.distribution){var row=tz(+d.distribution);host.tzRegistryApi('/today/ops/seen',{key:'distribution:'+row.p,version:row.distribution}).then(load).catch(err=>b.title=err.message);return;}
+  if(d.checklist){parent.location.hash="#/task/"+d.checklist+"/tz";return;}
   if(d.order){e.preventDefault();parent.location.hash="#/task/"+d.order;return;}
   if(d.f){filt=d.f;render();return;}
   if(d.qs){M={t:'list',p:+d.qs};render();document.querySelector('.md .x').focus();return;}
