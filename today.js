@@ -49,7 +49,7 @@
       S.rop = false;
       if (!el.querySelector("iframe[data-ops-day]") || S.uid !== C.me.id) {
         S.uid = C.me.id; S.d = null;
-        el.innerHTML = '<iframe data-ops-day title="Сегодня — операционный менеджер" src="ops_today.html?v=20261211tz" style="display:block;width:100%;height:calc(100vh - 76px);min-height:440px;border:0"></iframe>';
+        el.innerHTML = '<iframe data-ops-day title="Сегодня — операционный менеджер" src="ops_today.html?v=20261211reply" style="display:block;width:100%;height:calc(100vh - 76px);min-height:440px;border:0"></iframe>';
       }
       return;
     }
@@ -312,6 +312,39 @@
     }).join("")+"</tr>";
     return '<div class="today-project-scroll"><table class="today-project-table"><thead>'+line(headers,"th")+
       '</thead><tbody>'+rows.map(cells=>line(cells,"td")).join("")+'</tbody></table></div>';
+  }
+  function outgoingQuestions(data) {
+    return (data.given || []).filter(q => q.kind === "today_question");
+  }
+  function outgoingTable(questions) {
+    if (!questions.length) return "";
+    return projectTable(["Тип", "Кому", "Вопрос", "Что сейчас", "Проект", "Ответ коллеги"], questions.map(q => [
+      "Вопрос", employeeLabel(q.assignee), E(q.title),
+      q.st === "done" ? "Закрыт" : E(q.question_status || "Ждём ответ"),
+      q.order_number ? "№" + E(q.order_number) : "—",
+      q.answer ? E(q.answer).replace(/\r\n?|\n/g, "<br>") : "—"
+    ]));
+  }
+  let checkingReplies = false;
+  async function refreshOutgoingReplies() {
+    const data = S.d;
+    const block = visible() && S.el.querySelector("[data-tdfold=out-questions]")?.closest("section");
+    if (!block || document.hidden || !data || S.uid !== C.me?.id || checkingReplies || S.loading) return;
+    const previous = outgoingQuestions(data);
+    if (!previous.some(q => q.st !== "done")) return;
+    checkingReplies = true;
+    try {
+      const fresh = await api("/today");
+      if (S.d !== data || S.uid !== C.me?.id || !block.isConnected || S.loading) return;
+      const questions = outgoingQuestions(fresh);
+      const html = outgoingTable(questions);
+      data.given = fresh.given;
+      if (html !== outgoingTable(previous)) {
+        block.querySelector(".today-project-scroll").outerHTML = html;
+        block.querySelector(".td-n").textContent = questions.filter(q => q.st !== "done").length;
+      }
+    } catch (e) { /* Следующая синхронизация повторит запрос. */ }
+    finally { checkingReplies = false; }
   }
   function myProjects(d, afterReturns) {
     var list = (d.blocks || {}).my_projects;
@@ -662,11 +695,9 @@
         btn("✓", (m.k==="task"?'data-tddone="':'data-tdrem="')+m.id+'" title="Отметить выполненной"'),
         E(m.title)+(m.x.note?"<br>"+E(m.x.note):""),E(m.x.author||d.name),E(m.due||"—"),m.k==="task"?ackBtn(m.x)+openBtn(m.x):""]);
       const personal=panel("role-personal",d.pos==="designer"?"Задачи от руководителя и коллег":"Задачи вне проектов",personalRows.length,projectTable(["Тип","Готово","Задача","От кого","Срок","Что сделать"],personalRows));
-      const outgoing=(d.given||[]).filter(x=>x.kind==="today_question");
+      const outgoing=outgoingQuestions(d);
       const sent=panel("out-questions","Вопросы от вас коллегам",outgoing.filter(x=>x.st!=="done").length,
-        (outgoing.length?projectTable(["Тип","Кому","Вопрос","Что сейчас","Проект"],outgoing.map(x=>["Вопрос",employeeLabel(x.assignee),E(x.title),
-          x.st==="done"?"Закрыт":E(x.question_status||"Ждём ответ"),x.order_number?"№"+E(x.order_number):"—"])):"")+
-        btn("Передать вопрос коллеге",'data-tdgeneral="1"'),"","норма ответа до 2 часов");
+        outgoingTable(outgoing)+btn("Передать вопрос коллеге",'data-tdgeneral="1"'),"td-outgoing","норма ответа до 2 часов");
       if(d.pos==="design"){
         const review=conf||panel("conf","Проверить работу",0,'<div class="td-empty">Нет работ на проверке.</div>');
         if(!d.blocks.ready?.length)roles=panel("ready","Распределить в «Занятости»",0,'<div class="td-empty">Нет проектов для распределения.</div>')+roles;
@@ -944,6 +975,7 @@
 
   /* обновлять раз в две минуты, пока экран открыт и вкладка видна; после выхода — забыть данные */
   setInterval(function () { if (S.rop) { if (visible() && !document.hidden && C && C.loggedIn()) window.DSTodayRop.mount(S.el); return; } if (visible() && !document.hidden && C && C.loggedIn() && !S.loading && !(document.activeElement && S.el.contains(document.activeElement))) reload(); }, 120000);
+  if (C && C.on) C.on("sync", refreshOutgoingReplies);
   if (C && C.on) C.on("logout", function () { S.d = null; S.edit = {}; S.at = 0; S.uid = null; S.rop = false; });
   /* вход (/me) мог завершиться, пока грузились скрипты, — тогда ds.js не услышал «login»/«ready»: меню и экран — заново */
   if (C && C.me && !window.DS_READY && typeof window.globalRouter === "function") { window.DS_READY = true; window.globalRouter(); }

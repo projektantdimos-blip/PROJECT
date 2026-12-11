@@ -26,6 +26,9 @@
 .today-project-table :is(td,th)+:is(td,th){border-left:1px solid var(--line,#c9d1dc)}
 .today-project-table td:nth-child(2){text-align:center}
 .today-project-table td:last-child{width:23%}
+.td-outgoing .today-project-table td:last-child{width:32%}
+.td-outgoing .today-type,.td-outgoing .project-person{overflow-wrap:normal}
+.td-outgoing .today-type,.td-outgoing .today-project-table td:nth-child(5){white-space:nowrap}
 .ds.dspage.td:is([data-today-role="design"],[data-today-role="designer"]) .td-cols:has(.today-project-table){grid-template-columns:minmax(0,1fr)}
 
 .ds.dspage.tr .tr-registry-tabs {display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 16px}

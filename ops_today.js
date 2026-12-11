@@ -88,7 +88,7 @@ function field(name,label,type='text',options=[],value='',required=true,placehol
   return '<label class="fld"><span>'+esc(label).replace(/ \*$/,' <i>*</i>')+'</span>'+input+'</label>';
 }
 function addressee(name){
-  return ({Иван:'Ивану',Кристина:'Кристине',Оля:'Оле',Александр:'Александру',Дмитрий:'Дмитрию',Яна:'Яне'})[name]||name;
+  return ({Иван:'Ивану',Кристина:'Кристине',Алексей:'Алексею',Оля:'Оле',Александр:'Александру',Дмитрий:'Дмитрию',Яна:'Яне'})[name]||name;
 }
 function questionContext(q){
   return [q.number&&'№'+q.number,q.topic||(!q.status&&q.note),q.title].filter(Boolean).join(' · ');
