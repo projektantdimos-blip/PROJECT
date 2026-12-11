@@ -38,7 +38,7 @@
     ["wait", "Счёт выставлен, ждём оплату", "v", "Срок оплаты ещё не прошёл"],
     ["work", "В работе", "o", "Переданные КП и текущие заказы"],
     ["full", "Оплачено полностью", "g", "Оплаты за текущий месяц"],
-    ["arch", "Архив оплат", "g", "Оплаты прошлых месяцев · история платежей в строке"]
+    ["arch", "Архив оплат", "g", "Оплаты прошлых месяцев и закрытые оплаченные заказы без даты поступления"]
   ];
   const kpGroups = [
     ["draft", "Обращения и черновики", "o", ""],
@@ -163,11 +163,12 @@
     undoTimer = setTimeout(hideUndoBar, 10000);
   }
   function received(r) { return r.payments.reduce((sum, p) => sum + p.amount, 0); }
-  function left(r) { return Math.max(0, r.amount - received(r)); }
+  function left(r) { return r.closed_order_paid ? 0 : Math.max(0, r.amount - received(r)); }
   function paymentDate(r) { return r.payments.map(p => p.date).filter(Boolean).sort().at(-1) || ""; }
   function payGroup(r) {
-    if ((r.amount > 0 && left(r) <= 0) || (r.post_paid && (!r.adv_sum || r.adv_paid))) {
+    if (r.closed_order_paid || (r.amount > 0 && left(r) <= 0) || (r.post_paid && (!r.adv_sum || r.adv_paid))) {
       const last = paymentDate(r);
+      if (r.closed_order_paid && !last) return "arch";
       return last && last < month ? "arch" : "full";
     }
     if ((r.can_invoice ?? (r.delivered && r.order_stage !== "Закрыто" && r.post_sum > 0 && !r.post_paid)) && !r.invoice_date) return "bill";
@@ -312,7 +313,7 @@
     const summary = plain(money(r.amount), "am") + '<span class="spl" aria-hidden="true"><i style="width:'+split+'%;background:#4f8a68"></i><i style="width:'+(100-split)+'%;background:#d08a4e"></i></span>' +
       plain(split+" / "+(100-split)) + (paid > 0 ? '<span class="rg-payment-detail" title="'+esc(r.payments.map(p => dm(p.date)+" · "+money(p.amount)).join("\n"))+'">'+esc("Получено "+money(paid))+'</span>' : "");
     const stage = group === "check" ? (r.order_stage || "Заказ не привязан") : group === "full" || group === "arch" ? "Оплачено полностью" : group === "work" ? "В работе" : "Работа сдана";
-    const due = r.due ? plain(dm(r.due), "pd " + (r.due < now ? "late" : "ok")) + plain(r.due_event) :
+    const due = r.due ? plain(dm(r.due), "pd " + (r.due < now && !r.closed_order_paid ? "late" : "ok")) + plain(r.due_event) :
       group === "bill" ? plain("Считается после выставления счёта") : plain("—");
     const actions = state.editable ? (group === "bill" ? button("invoice", "✓ Счёт выставлен", r, "inv") : "") +
       (group === "full" || group === "arch" || group === "check" ? button("open", "Открыть", r) : button("touch", "Итог звонка", r, "bl")) : "";
