@@ -575,7 +575,7 @@ function globalRouter(){
   } else if (dsPosition() && window.DS && registry.dataset.view !== frameKey) {
     var frame = document.createElement("iframe");
     frame.title = view === "kp" ? "Реестр КП" : "Реестр оплат";
-    frame.src = "commerce_registry.html?v=20261211settled&view=" + view + (target ? "&target=" + target.replace("/", "%2F") : "");
+    frame.src = "commerce_registry.html?v=20261211paid&view=" + view + (target ? "&target=" + target.replace("/", "%2F") : "");
     frame.style.cssText = "display:block;border:0;width:100%;height:100dvh";
     registry.dataset.view = frameKey;
     registry.replaceChildren(frame);

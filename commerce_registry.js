@@ -37,8 +37,7 @@
     ["late", "Просроченные оплаты", "r", "Срок оплаты или обещание клиента прошли · блок 4 пятничного отчёта"],
     ["wait", "Счёт выставлен, ждём оплату", "v", "Срок оплаты ещё не прошёл"],
     ["work", "В работе", "o", "Переданные КП и текущие заказы"],
-    ["full", "Оплачено полностью", "g", "Оплаты за текущий месяц"],
-    ["arch", "Архив оплат", "g", "Оплаты прошлых месяцев и закрытые оплаченные заказы без даты поступления"]
+    ["arch", "Архив оплат", "g", "Все предусмотренные договором платежи получены"]
   ];
   const kpGroups = [
     ["draft", "Обращения и черновики", "o", ""],
@@ -50,7 +49,7 @@
   ];
   const filterPay = [["all","Все","#fff","#1b3a5e"],["bill","Выставить счёт","#f6d3cf","#8a2a22"],
     ["late","Просроченные оплаты","#f8dfdc","#a5281b"],["wait","Ждём оплату","#ebe6f6","#3b2d66"],
-    ["work","В работе","#dde7f6","#1d4f9e"],["full","Оплачено полностью","#d9efe0","#17653a"],["arch","Архив оплат","#e4e7ec","#4a5566"]];
+    ["work","В работе","#dde7f6","#1d4f9e"],["full","Оплачено в этом месяце","#d9efe0","#17653a"],["arch","Архив оплат","#e4e7ec","#4a5566"]];
   const filterKp = [["all","Все","#fff","#1b3a5e"],["sent","КП отправлено","#dde7f6","#1d4f9e"],
     ["advance","Ждём предоплату","#f6ead0","#7a5300"],["noprob","Без вероятности","#fdeeed","#a5281b"],["refused","Архив отказов","#e4e7ec","#4a5566"]];
   const advanceSteps = [
@@ -163,14 +162,11 @@
     undoTimer = setTimeout(hideUndoBar, 10000);
   }
   function received(r) { return r.payments.reduce((sum, p) => sum + p.amount, 0); }
-  function left(r) { return r.closed_order_paid ? 0 : Math.max(0, r.amount - received(r)); }
+  function left(r) { return r.balance_due; }
   function paymentDate(r) { return r.payments.map(p => p.date).filter(Boolean).sort().at(-1) || ""; }
   function payGroup(r) {
-    if (r.closed_order_paid || (r.amount > 0 && left(r) <= 0) || (r.post_paid && (!r.adv_sum || r.adv_paid))) {
-      const last = paymentDate(r);
-      if (r.closed_order_paid && !last) return "arch";
-      return last && last < month ? "arch" : "full";
-    }
+    if (r.fully_paid) return "arch";
+    if (left(r) === 0) return "check";
     if ((r.can_invoice ?? (r.delivered && r.order_stage !== "Закрыто" && r.post_sum > 0 && !r.post_paid)) && !r.invoice_date) return "bill";
     if (r.delivered || r.status === "В постоплате") {
       if (r.due && r.due < now || r.pay_expect && r.pay_expect < now) return "late";
@@ -192,7 +188,11 @@
     return r.status === "Отказ" || (!r.transferred && (open.has(r.status) || drafts.has(r.status)) && !r.adv_paid && !r.post_paid && !r.payments.length);
   }
   function match(r, filter) {
-    if (isPay) return filter === "all" ? payGroup(r) !== "arch" : payGroup(r) === filter;
+    if (isPay) {
+      const group = payGroup(r);
+      if (filter === "full") return group === "arch" && paymentDate(r) >= month && paymentDate(r) <= now;
+      return filter === "all" ? group !== "arch" : group === filter;
+    }
     if (r.status === "Отказ") return filter === "refused";
     if (filter === "sent") return r.status === "КП отправлено";
     if (filter === "advance") return waitingAdvance(r);
@@ -311,20 +311,21 @@
     const paidAdvance = r.payments.filter(p => p.kind === "advance").reduce((s, p) => s + p.amount, 0);
     const split = r.amount > 0 ? Math.min(100, Math.max(0, Math.round(r.adv_sum / r.amount * 100))) : 0;
     const summary = plain(money(r.amount), "am") + '<span class="spl" aria-hidden="true"><i style="width:'+split+'%;background:#4f8a68"></i><i style="width:'+(100-split)+'%;background:#d08a4e"></i></span>' +
-      plain(split+" / "+(100-split)) + (paid > 0 ? '<span class="rg-payment-detail" title="'+esc(r.payments.map(p => dm(p.date)+" · "+money(p.amount)).join("\n"))+'">'+esc("Получено "+money(paid))+'</span>' : "");
-    const stage = group === "check" ? (r.order_stage || "Заказ не привязан") : group === "full" || group === "arch" ? "Оплачено полностью" : group === "work" ? "В работе" : "Работа сдана";
-    const due = r.due ? plain(dm(r.due), "pd " + (r.due < now && !r.closed_order_paid ? "late" : "ok")) + plain(r.due_event) :
+      plain(split+" / "+(100-split)) + (paid > 0 ? '<span class="rg-payment-detail" title="'+esc(r.payments.map(p => dm(p.date)+" · "+money(p.amount)).join("\n"))+'">'+esc("Поступления с датой: "+money(paid))+'</span>' : "");
+    const outstanding = left(r) > 0 && left(r) < r.amount ? plain("Остаток "+money(left(r))) : "";
+    const stage = group === "check" ? (r.order_stage || "Заказ не привязан") : group === "arch" ? "Оплачено полностью" : group === "work" ? "В работе" : "Работа сдана";
+    const due = r.due ? plain(dm(r.due), "pd " + (r.due < now && !r.fully_paid ? "late" : "ok")) + plain(r.due_event) :
       group === "bill" ? plain("Считается после выставления счёта") : plain("—");
     const actions = state.editable ? (group === "bill" ? button("invoice", "✓ Счёт выставлен", r, "inv") : "") +
-      (group === "full" || group === "arch" || group === "check" ? button("open", "Открыть", r) : button("touch", "Итог звонка", r, "bl")) : "";
+      (group === "arch" || group === "check" ? button("open", "Открыть", r) : button("touch", "Итог звонка", r, "bl")) : "";
     const adv = r.adv_sum ? plain(money(r.adv_sum), "am") + plain(r.adv_paid ? "Оплачен" : paidAdvance ? "Получено " + money(paidAdvance) : "Оплата не поступила", "ps " + (r.adv_paid ? "paid" : "none")) : plain("—");
     const post = r.post_sum ? plain(money(r.post_sum), "am") + plain(r.post_paid ? "Оплачен" : group === "bill" ? "Счёт не выставлен" :
       group === "late" ? "Просрочено" : r.invoice_date ? "Счёт выставлен" : group === "check" ? "Сверить данные счёта" : "После сдачи работ", "ps " + (r.post_paid ? "paid" : group)) : plain("—");
     const stageNote = group === "work" && r.adv_paid ? "Предоплата получена, работа идёт"
       : r.transferred && group === "work" ? "Передано из реестра КП"
       : r.delivered_on ? "Сдано " + shortDate(r.delivered_on) : r.order_stage;
-    return prefix(r, i) + c(summary + (r.payment_conflict ? plain("Сверить тип платежа с 1С", "ps late") : "")) + c(adv) + c(post) + c(plain(stage, "chip rg-sent") + plain(stageNote)) +
-      c(due) + c(group === "full" || group === "arch" ? plain("—") : dateControl(r, "pay_expect")) + c(contact(r)) + noteCell(r) + actionCell(r, actions);
+    return prefix(r, i) + c(summary + outstanding + (r.payment_conflict ? plain("Сверить тип платежа с 1С", "ps late") : "")) + c(adv) + c(post) + c(plain(stage, "chip rg-sent") + plain(stageNote)) +
+      c(due) + c(group === "arch" ? plain("—") : dateControl(r, "pay_expect")) + c(contact(r)) + noteCell(r) + actionCell(r, actions);
   }
   function header() {
     const labels = isPay ? ["№","№ КП","Заказчик","Сумма по договору","Предоплата","Постоплата","Этап работ","Срок оплаты","Обещали оплатить","Последний контакт","Комментарий","Действия"]
@@ -336,7 +337,7 @@
     const tiles = [];
     if (isPay) {
       const wait = shown.filter(r => payGroup(r) === "wait"), late = shown.filter(r => payGroup(r) === "late");
-      const incoming = shown.flatMap(r => r.payments).filter(p => p.date >= week && p.date <= now);
+      const incoming = (state.filter === "all" ? all : shown).flatMap(r => r.payments).filter(p => p.date >= week && p.date <= now);
       tiles.push(["#7a66b0","Ждём оплату по счетам",money(sum(wait, left)),"КП",wait.length,"Срок оплаты по договору ещё не прошёл."],
         ["#c0675f","Просроченные оплаты",money(sum(late, left)),"КП",late.length,"Срок оплаты или обещание клиента прошли."],
         ["#4f8a68","Пришло на этой неделе",money(sum(incoming, p => p.amount)),"оплат",incoming.length,"Поступления с понедельника."]);
@@ -724,7 +725,7 @@
   });
   $("rgSearch").addEventListener("input", render);
   $("rgTitle").textContent = isPay ? "Реестр оплат" : "Реестр КП";
-  $("rgIntro").textContent = isPay ? "Счета и оплаты по КП. Переданные из реестра КП позиции появляются в группе «В работе»."
+  $("rgIntro").textContent = isPay ? "Полностью оплаченные заказы переходят в «Архив оплат»."
     : "Выставленные КП без оплаты. Звоните, указывайте вероятность и дату следующего контакта. Чтобы передать КП, нажмите «В оплаты».";
   $("rgTable").classList.add(isPay ? "pyt" : "kpt");
   if (isPay) { document.body.classList.add("payment-preview"); $("rgDateMode").options[0].textContent = "по дате счёта или оплаты"; }
