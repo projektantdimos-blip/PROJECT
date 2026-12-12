@@ -141,8 +141,8 @@
   }
 
   function q2() {
-    var p = D.plan, risks = p.rows.filter(function (o) { var v = String(ans("q2:o" + o.oid + ":risk")).trim(); return v && v.toLowerCase() !== "нет"; }).length;
-    var pills = pill("в плане", p.rows.length) + pill("есть риск", risks, "r") + pill("утверждён", ans("q2:approval") === "Утверждаю" ? "да" : "нет", "y");
+    var p = D.plan, risks = p.rows.concat(p.parts || []).filter(function (o) { var v = String(ans((o.rid ? "q2:part" + o.rid : "q2:o" + o.oid) + ":risk")).trim(); return v && v.toLowerCase() !== "нет"; }).length;
+    var pills = pill("работ", p.rows.length) + pill("разделов", (p.parts || []).length) + pill("есть риск", risks, "r") + pill("утверждён", ans("q2:approval") === "Утверждаю" ? "да" : "нет", "y");
     var groups = [["Новые проекты", "sbG", p.rows.filter(function (o) { return !o.pause && o.stage !== "Корректировка"; })], ["Корректировки", "sbY", p.rows.filter(function (o) { return !o.pause && o.stage === "Корректировка"; })], ["Стоят", "sbR", p.rows.filter(function (o) { return o.pause; })]];
     var rows = [];
     groups.forEach(function (g) {
@@ -150,7 +150,7 @@
       rows.push(sep(g[0], g[1]));
       g[2].forEach(function (o, idx) {
         var k = "q2:o" + o.oid;
-        var who = '<span class="whs">' + avatar(o.executor) + '<select class="in rq who" data-dfplan="' + o.oid + '|executor_id"' + (o.pause ? " disabled" : dis()) + '>' + p.users.map(function (u) {
+        var who = '<span class="whs">' + avatar(o.executor) + '<select class="in rq who" data-dfplan="' + o.oid + '|executor_id"' + (o.pause ? " disabled" : dis()) + '>' + (p.users.some(function (u) { return u.id === o.executor_id; }) ? "" : '<option value="" selected disabled>' + esc(o.executor || "Не назначен") + "</option>") + p.users.map(function (u) {
           return '<option value="' + u.id + '"' + (u.id === o.executor_id ? " selected" : "") + ">" + esc(u.name) + "</option>";
         }).join("") + "</select></span>";
         var prev = g[2][idx - 1];
@@ -158,10 +158,19 @@
         rows.push(cells([project(o, true) + priority, '<div class="an">' + who + "</div>", '<div class="an">' + (o.pause ? '<span class="na">на паузе</span>' : planDate(o) + (RO ? "" : '<span hidden data-dfdateactions><button type="button" data-dfdate="apply">Применить срок</button><button type="button" data-dfdate="cancel">Отменить</button></span>')) + "</div>", '<div class="an">' + field(k + ":risk", null, "Есть риск? Если нет, напишите «нет»", true) + "</div>", '<div class="an">' + field(k + ":comment", null, "Комментарий") + "</div>"], "an"));
       });
     });
+    if (p.parts && p.parts.length) {
+      rows.push(sep("Разделы проектов", "sbG"));
+      p.parts.forEach(function (part) {
+        var key = "q2:part" + part.rid;
+        rows.push(cells([project(part, true), esc(part.executor),
+          esc((part.plan_start ? dshort(part.plan_start) + " – " : "") + dshort(part.plan_end)),
+          field(key + ":risk", null, "Риск по разделу"), field(key + ":comment", null, "Комментарий")], "an"));
+      });
+    }
     var undo = D.undoPriority;
     var undoButton = !RO && undo ? '<button type="button" data-dfswap="' + undo.join(":") + '" data-dfundo>Отменить перестановку</button>' : "";
     var approval = undoButton + '<div class="apr"><div class="aprh"><span class="shq">Утверждаете план занятости на ' + dshort(p.start).slice(0, 5) + "–" + dshort(p.end).slice(0, 5) + "?</span>" + sg("q2:approval", ["Утверждаю", "Нужны изменения"], "apm") + '</div><div id="df-apr"' + (ans("q2:approval") === "Нужны изменения" ? "" : " hidden") + ">" + field("q2:changes", null, "Что изменить в плане", true) + "</div></div>";
-    var body = '<p class="src">План собирает CRM по графику занятости. Иван проверяет и утверждает. Срок сдачи — плановая дата отправки заказчику.</p><div class="blk b-plan"><div class="blh">План на неделю</div>' + table(["Проект", "Исполнитель", "Срок сдачи", "Риск", "Комментарий"], rows, "minmax(170px,1.1fr) 170px 150px minmax(210px,1.5fr) minmax(150px,1fr)") + "</div>" + approval + comment(2);
+    var body = '<p class="src">План собирает CRM по графику занятости. Сроки и исполнители разделов меняются в «Занятости». Иван проверяет и утверждает. Срок сдачи — плановая дата отправки заказчику.</p><div class="blk b-plan"><div class="blh">План на неделю</div>' + table(["Проект", "Исполнитель", "Срок сдачи", "Риск", "Комментарий"], rows, "minmax(170px,1.1fr) 170px 150px minmax(210px,1.5fr) minmax(150px,1fr)") + "</div>" + approval + comment(2);
     return qa(2, "План занятости на " + dshort(p.start).slice(0, 5) + "–" + dshort(p.end).slice(0, 5), pills, body, false);
   }
 
@@ -483,6 +492,6 @@
   if (!document.getElementById("df-css")) {
     var style = document.createElement("style"); style.id = "df-css"; style.textContent = DF_CSS + DF_EXTRA_CSS; document.head.appendChild(style);
   }
-  window.DSDesignFriday = { load: load, redraw: redraw, save: saveNow };
+  window.DSDesignFriday = { pending: function () { return drafts.has(M.storageKey); }, load: load, redraw: redraw, save: saveNow };
 
 })();

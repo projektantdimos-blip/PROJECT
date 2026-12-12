@@ -21,23 +21,59 @@
     if (badge) { badge.textContent = text; badge.hidden = false; }
   }
 
+  function persist(draft) {
+    if (!draft.uid) return;
+    var pending = draft.pending || {};
+    var state = {answers: Object.assign({}, pending.answers, draft.dirty), rows: {}};
+    Object.values(rowFields).forEach(function (entry) {
+      var table = entry[0];
+      if (draft.collections.has(table) || pending[table]) state.rows[table] = draft[table];
+    });
+    try {
+      if (Object.keys(state.answers).length || Object.keys(state.rows).length)
+        sessionStorage.setItem(draft.storageKey, JSON.stringify(state));
+      else sessionStorage.removeItem(draft.storageKey);
+    } catch (_) {}
+  }
+
+  function restore(draft) {
+    if (!draft.uid) return;
+    try {
+      var saved = JSON.parse(sessionStorage.getItem(draft.storageKey));
+      if (!saved) return;
+      Object.assign(draft.answers, saved.answers);
+      Object.assign(draft.dirty, saved.answers);
+      Object.values(rowFields).forEach(function (entry) {
+        var table = entry[0];
+        if (Array.isArray(saved.rows[table])) {
+          draft[table] = saved.rows[table];
+          draft.collections.add(table);
+        }
+      });
+      drafts.set(draft.storageKey, draft);
+    } catch (_) {}
+  }
+
   function scheduleSave(table) {
     if (RO || !M.week) return;
     var draft = M;
-    drafts.set(draft.week, draft);
+    drafts.set(draft.storageKey, draft);
     if (table) draft.collections.add(table);
+    persist(draft);
     clearTimeout(draft.timer);
     draft.timer = setTimeout(function () { saveNow(draft); }, 450);
     saveStatus("Сохраняю…");
   }
 
   function saveNow(draft) {
+    if (draft.uid && draft.uid !== (window.MPBC && window.MPBC.me && window.MPBC.me.id)) return;
     if (draft.saving || (!Object.keys(draft.dirty).length && !draft.collections.size)) return;
     var payload = {answers: draft.dirty}, collections = draft.collections;
     collections.forEach(function (name) { payload[name] = structuredClone(draft[name]); });
     draft.dirty = {};
     draft.collections = new Set();
     draft.saving = true;
+    draft.pending = payload;
     api("/reports/ops2/save", {start: draft.week, payload: payload}).then(function (result) {
       if (result && result.paid_fixes_status && !draft.collections.has("paid_fixes")) {
         draft.paid_fixes.forEach(function (row, i) {
@@ -51,13 +87,16 @@
         });
       }
       draft.saving = false;
+      draft.pending = null;
+      persist(draft);
       if (Object.keys(draft.dirty).length || draft.collections.size) saveNow(draft);
       else {
-        drafts.delete(draft.week);
+        drafts.delete(draft.storageKey);
         if (draft === M) saveStatus("✓ Сохранено");
       }
     }, function (error) {
       draft.saving = false;
+      draft.pending = null;
       draft.dirty = Object.assign(payload.answers, draft.dirty);
       collections.forEach(function (name) { draft.collections.add(name); });
       if (draft === M) saveStatus("Ошибка сохранения. Повторите ввод или обновите отчёт.");
@@ -1297,7 +1336,10 @@
       + seprN + ap.rows.filter(function (o) { return o.is_new; }).map(function () { return ""; }).join("")
       + rows + seprO + "</div></div>" + commentFld("q4");
     /* разделители новые/прошлые — проще: строки уже в DOM, пометим через data-ofnew и разобьём ниже в render */
-    return { pl: pl, body: bar + q4Table(ap) + commentFld("q4") };
+    var sent = (ap.sent_orders || []).map(function (o) {
+      return '<a href="#/task/' + Number(o.id) + '">№' + esc(o.number) + '</a>';
+    }).join(", ");
+    return { pl: pl, body: bar + (sent ? '<p class="note">Отправлены за неделю · ' + sent + '</p>' : "") + q4Table(ap) + commentFld("q4") };
   }
   function q4Table(ap) {
     function row(o) {
@@ -1719,8 +1761,8 @@
   }
 
   /* ---------- загрузка и точка входа ---------- */
-  function load(start) {
-    return api("/reports/ops2/friday?start=" + start).then(function (d) {
+  function load(start, report) {
+    function apply(d) {
       var mount = document.getElementById("ofr-mount");
       if (!mount || !S.rp || S.rp.kind !== "ops" || S.rp.start !== start) return;
       D = d;
@@ -1731,13 +1773,19 @@
           try { answers[key] = JSON.parse(answers[key]); } catch (e) { answers[key] = []; }
         }
       });
-      M = (!RO && drafts.get(d.week_start)) || {week: d.week_start, answers: answers, dirty: {}, collections: new Set(),
+      var uid = window.MPBC && window.MPBC.me && window.MPBC.me.id;
+      var storageKey = "ds-ops-report:" + uid + ":" + d.week_start;
+      var cached = !RO && drafts.get(storageKey);
+      M = cached || {week: d.week_start, uid: uid, storageKey: storageKey, answers: answers, dirty: {}, collections: new Set(),
             tz_rows: d.tz_rows || [], tz_events: d.tz_events || [],
             situations: d.situations || [], paid_fixes: d.paid_fixes || []};
+      if (!RO && !cached) restore(M);
       paintInto(mount);
-      if (!RO && drafts.has(M.week)) scheduleSave();
-    }, function (e) { toast(String(e)); });
+      if (!RO && drafts.has(storageKey) && !M.saving) scheduleSave();
+    }
+    if (report) return apply(report);
+    return api("/reports/ops2/friday?start=" + start).then(apply, function (e) { toast(String(e)); });
   }
 
-  window.DSOpsFriday = { load: load, redraw: redraw };
+  window.DSOpsFriday = { pending: function () { return drafts.has(M.storageKey); }, load: load, redraw: redraw };
 })();

@@ -1616,6 +1616,9 @@
 
   // --------------------------------------------------------------- точка входа
   window.DSSalesReport = {
+    pending: function () {
+      return Object.keys(drafts.writes).some(function (id) { return !drafts.writes[id].error; });
+    },
     html: function (report, ro) {
       R = report; RO = !!ro; WEEK = report.week_start; FILTER4 = null; MVO = false;
       openDrafts();

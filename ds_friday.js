@@ -16,7 +16,7 @@
     var globalName = kind === "ops" ? "DSOpsFriday" : kind === "design" ? "DSDesignFriday" : "DSSalesReport";
     if (window[globalName]) return Promise.resolve();
     if (modulePromises[kind]) return modulePromises[kind];
-    var file = kind === "ops" ? "ds_ops_friday.js?v=20261212audit" : kind === "design" ? "ds_design_friday.js?v=20261212delivery" : "report_sales.js?v=20261212audit";
+    var file = kind === "ops" ? "ds_ops_friday.js?v=20261212sync1" : kind === "design" ? "ds_design_friday.js?v=20261212sync1" : "report_sales.js?v=20261212sync1";
     modulePromises[kind] = new Promise(function (resolve, reject) {
       var script = document.createElement("script");
       script.src = file;
@@ -27,7 +27,6 @@
     return modulePromises[kind];
   }
   function reportStart(kind) {
-    if (kind !== "sales") return isoDay(monday());
     var parts = new Intl.DateTimeFormat("en-CA", {timeZone:"Europe/Moscow", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"}).formatToParts(new Date());
     var v = Object.fromEntries(parts.map(function (p) { return [p.type, p.value]; }));
     var day = new Date(Date.UTC(+v.year, +v.month - 1, +v.day));
@@ -36,18 +35,136 @@
     day.setUTCDate(day.getUTCDate() - (weekday === 5 && +v.hour * 60 + +v.minute < cutoffMinutes ? 7 : (weekday + 2) % 7));
     return day.toISOString().slice(0, 10);
   }
+  // Сервер заново собирает только выбранный отчёт. При вводе сохраняем форму на месте.
+  var revision = 0, refreshing = false, autoWeek = "", lastAction = 0;
+  function reportKey(kind) { return kind === "design" ? "design2" : kind === "ops" ? "ops2" : "data"; }
+  function reportPath(kind) {
+    return kind === "design" ? "/reports/design2/friday" : kind === "ops" ? "/reports/ops2/friday" : "/reports/" + kind;
+  }
+  function stamp() {
+    return new Date().toLocaleTimeString("ru-RU", {timeZone:"Europe/Moscow", hour:"2-digit", minute:"2-digit", second:"2-digit"});
+  }
+  function liveStatus(text) {
+    var el = document.getElementById("friday-live-status");
+    if (el) el.textContent = text;
+  }
+  function activeReport() {
+    return S.mount && S.mount.kind === "report" && S.rp && !document.hidden &&
+      document.getElementById("friday-live-status");
+  }
+  function editing(kind) {
+    var mod = kind === "ops" ? window.DSOpsFriday : kind === "design" ? window.DSDesignFriday : window.DSSalesReport;
+    var active = document.activeElement;
+    return (mod && mod.pending && mod.pending()) || S.open ||
+      (active && active.matches("input,textarea,select,[contenteditable=true]")) ||
+      document.querySelector("dialog[open], [aria-modal=true]:not([hidden]), [data-dfdateactions]:not([hidden]), [data-dfswap]:disabled") ||
+      Date.now() - lastAction < 1800;
+  }
+  ["input", "change", "click"].forEach(function (name) {
+    document.addEventListener(name, function () {
+      if (S.mount && S.mount.kind === "report") { revision++; lastAction = Date.now(); }
+    }, true);
+  });
+  function repaintReport() {
+    var root = S.mount.el, top = window.scrollY, left = window.scrollX, offset = root.scrollTop;
+    var expanded = Array.from(root.querySelectorAll(".qa")).map(function (q) { return q.classList.contains("open"); });
+    var pauses = root.querySelector(".fr-pauses[open]");
+    var version = reportRequest;
+    paint();
+    setTimeout(function () {
+      if (!activeReport() || S.mount.el !== root || reportRequest !== version) return;
+      root.querySelectorAll(".qa").forEach(function (q, i) {
+        if (expanded[i] == null) return;
+        q.classList.toggle("open", expanded[i]);
+        var btn = q.querySelector(".qb");
+        if (btn) btn.setAttribute("aria-expanded", String(expanded[i]));
+      });
+      var panel = root.querySelector(".fr-pauses");
+      if (panel && pauses) panel.open = true;
+      root.scrollTop = offset;
+      window.scrollTo(left, top);
+    }, 0);
+  }
+  function refreshLive() {
+    if (refreshing || !activeReport()) return;
+    var state = S.rp, kind = state.kind, key = reportKey(kind), selected = state.start, current = reportStart(kind);
+    var target = autoWeek === selected ? current : selected;
+    if (!state[key] || (state[key].closed && target === selected)) return;
+    if (editing(kind)) { liveStatus("Обновим после редактирования"); return; }
+    var token = reportRequest, before = revision;
+    function valid() {
+      return activeReport() && state === S.rp && state.kind === kind && state.start === selected && token === reportRequest;
+    }
+    refreshing = true;
+    return api(reportPath(kind) + "?start=" + target).then(function (report) {
+      if (!valid()) return;
+      if (revision !== before || editing(kind)) { liveStatus("Обновим после редактирования"); return; }
+      if (target === current) autoWeek = target;
+      // Отмена перестановки доступна, пока обе позиции остались прежними.
+      var undo = state[key].undoPriority;
+      if (undo && target === selected && report.plan &&
+          undo.slice(0, 2).every(function (id, i) {
+            return report.plan.rows.some(function (r) { return r.oid === id && r.plan_rank === undo[i+2]; });
+          })) report.undoPriority = undo;
+      state.checked = stamp();
+      if (target === selected && JSON.stringify(state[key]) === JSON.stringify(report)) {
+        liveStatus("Сверено в " + state.checked + " МСК");
+        return;
+      }
+      state.start = target;
+      state[key] = report;
+      repaintReport();
+    }).catch(function () {
+      if (valid()) liveStatus("Нет свежих данных · повторим через 30 с");
+    }).finally(function () { refreshing = false; });
+  }
+  setInterval(refreshLive, 30000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) refreshLive(); });
+
+  function syncPanel() {
+    var state = S.rp, report = state[reportKey(state.kind)];
+    if (!report) return "";
+    var closed = report.closed || report.closed_missing;
+    var time = report.cutoff ? new Date(report.cutoff * 1000).toLocaleTimeString("ru-RU",
+      {timeZone:"Europe/Moscow",hour:"2-digit",minute:"2-digit"}) : "";
+    var period = dmy(report.week_start) + " " + (report.start_time || "") + " — " + dmy(report.week_end)
+      + (time ? " " + time + " МСК" : "");
+    var status = report.closed_missing ? "Снимок недели отсутствует" : closed ? "Закрытая неделя" : "Сверено в " + (state.checked || stamp()) + " МСК";
+    var badges = (report.checks || []).map(function (item) {
+      var text = item.label + " · " + item.actual + " из " + item.expected;
+      if (!item.ok) {
+        text += " · Проверьте расхождение";
+        if (item.missing && item.missing.length) text += " · нет в отчёте №" + item.missing.join(", №");
+        if (item.extra && item.extra.length) text += " · лишние №" + item.extra.join(", №");
+      }
+      return '<span class="' + (item.ok ? "fr-ok" : "fr-diff") + '">' + E(text) + "</span>";
+    }).join("");
+    var pauses = report.pauses;
+    var panel = !pauses ? "" : '<details class="fr-pauses"><summary>На паузе сейчас · ' + pauses.length +
+      '</summary>' + (pauses.length ? pauses.map(function (p) {
+        return '<div class="fr-pause"><a href="#/task/' + Number(p.oid) + '">№' + E(p.number) + '</a><div><b>' +
+          E(p.customer || "Заказчик не указан") + '</b><br>' + E(p.object || "") + '</div><div>' +
+          E(p.stage || "Стадия не указана") + '<br>' + E(p.executor || "Без исполнителя") + '</div><div>' +
+          E(p.reason || "Причина не указана") + '<br>' + E((p.since ? "С " + dmy(p.since) + " " : "") +
+          (p.until ? "до " + dmy(p.until) : "Без даты возврата")) + '</div></div>';
+      }).join("") : "<p>Приостановленных работ нет.</p>") + "</details>";
+    return '<div class="fr-sync"><div class="fr-meta"><b>' + E(period) + '</b><span id="friday-live-status">' +
+      E(status) + '</span>' + (closed ? "" : "<span>Автообновление каждые 30 с</span>") + '</div>' +
+      (badges ? '<div class="fr-checks">' + badges + "</div>" : "") + panel + "</div>";
+  }
   function loadReport() {
     if (!S.rp) S.rp = { kind: reportKind(), start: reportStart(reportKind()), data: null };
     if (!rpLeads(pos())) S.rp.kind = reportKind();
-    var state = S.rp, kind = state.kind, start = state.start, request = ++reportRequest;
-    var ops = kind === "ops", design = kind === "design", key = ops ? "ops2" : design ? "design2" : "data";
-    var route = ops ? "/reports/ops2/friday" : design ? "/reports/design2/friday" : "/reports/" + kind;
+    var state = S.rp, kind = state.kind, current = reportStart(kind), request = ++reportRequest;
+    if (state.start === autoWeek) state.start = current;
+    autoWeek = state.start === current ? current : "";
+    var start = state.start, key = reportKey(kind), route = reportPath(kind);
     function isCurrent() { return request === reportRequest && S.rp === state && state.kind === kind && state.start === start; }
     return loadFridayModule(kind).then(function () {
       if (!isCurrent()) return null;
       return api(route + "?start=" + start);
     }).then(function (report) {
-      if (report && isCurrent()) { state[key] = report; S.err = ""; }
+      if (report && isCurrent()) { state[key] = report; state.checked = stamp(); S.err = ""; }
     }, function (e) {
       if (isCurrent()) { state[key] = null; S.err = String(e); }
     });
@@ -344,7 +461,7 @@
       + '<button type="button" data-rpnav="0"' + (current ? ' class="on" aria-current="date"' : "") + '>Эта</button>'
       + '<button type="button" data-rpnav="1" aria-label="Следующая неделя">След. →</button></div>'
       + '<button type="button" class="btn ghost" data-rpref="1">⟳ Обновить</button></div></div>'
-      + (tabs ? '<div class="friday-report-tabs">' + tabs + '</div>' : '') + '</div>';
+      + (tabs ? '<div class="friday-report-tabs">' + tabs + '</div>' : '') + '</div>' + syncPanel();
   }
   function reportScreen() {
     var p = pos(), r = S.rp && S.rp.data;
@@ -377,7 +494,8 @@
     var head = reportToolbar("Менеджер проектов", tabs)
       + (S.err && !r ? '<div class="note">' + E(S.err) + "</div>" : "");
     if (!r) return head + '<div class="note">Загружаю…</div>';
-    setTimeout(function () { if (window.DSOpsFriday) window.DSOpsFriday.load(S.rp.start); }, 0);
+    var start = S.rp.start;
+    setTimeout(function () { if (window.DSOpsFriday && S.rp && S.rp.ops2 === r) window.DSOpsFriday.load(start, r); }, 0);
     return head + '<div id="ofr-mount"></div>';
   }
 
@@ -387,7 +505,7 @@
     var head = reportToolbar("Проектный отдел", tabs)
       + (S.err && !r ? '<div class="note">' + E(S.err) + "</div>" : "");
     if (!r) return head + '<div class="note">Загружаю…</div>';
-    setTimeout(function () { if (window.DSDesignFriday) window.DSDesignFriday.load(start, r); }, 0);
+    setTimeout(function () { if (window.DSDesignFriday && S.rp && S.rp.design2 === r) window.DSDesignFriday.load(start, r); }, 0);
     return head + '<div id="dfr-mount"></div>';
   }
   window.DSFriday = { reportStart: reportStart, loadReport: loadReport, reportScreen: reportScreen, downloadText: downloadText, rpSave: rpSave, rpFind: rpFind, rpCsv: rpCsv };

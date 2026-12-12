@@ -1,0 +1,18 @@
+.ds .fr-sync {margin:10px 0 16px;padding:13px 16px;border:1px solid #d5e0ea;border-radius:12px;background:#fff;color:#233c54;font-size:14px;line-height:1.45}
+.ds .fr-meta,.ds .fr-checks {display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.ds .fr-meta span {font-size:13px;color:#516579}
+.ds .fr-meta b {margin-right:auto;font-variant-numeric:tabular-nums}
+.ds .fr-checks {margin-top:9px}
+.ds .fr-checks span {border-radius:7px;padding:4px 9px;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.ds .fr-ok {background:#e8f6ee;color:#176342}
+.ds .fr-diff {background:#fff0d9;color:#883d09}
+.ds .fr-pauses {border-top:1px solid #dce5ed;margin-top:11px;padding-top:9px}
+.ds .fr-pauses summary {cursor:pointer;font-weight:650;color:#385778}
+.ds .fr-pause {display:grid;grid-template-columns:80px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:10px;border-top:1px solid #e6ecf1;margin-top:9px;padding-top:9px;overflow-wrap:anywhere}
+.ds .fr-pause a {font-weight:700;color:#205d9e}
+@media (max-width:680px){
+  .ds .fr-sync {padding:10px}
+  .ds .fr-pause {grid-template-columns:65px minmax(0,1fr);gap:4px}
+  .ds .fr-pause div {grid-column:2}
+  .ds .fr-meta b {width:100%}
+}
