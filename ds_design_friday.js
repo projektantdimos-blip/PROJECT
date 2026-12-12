@@ -38,7 +38,7 @@
     return '<span class="av" style="background:' + color + '">' + esc(letter) + "</span>";
   }
   function project(o, withoutExecutor) {
-    return '<div class="pcell"><a class="pn" href="#/task/' + o.oid + '" title="Открыть карточку задачи">' + esc(o.number) + '</a><span class="pu"><b>' + esc(o.customer) + "</b><small>" + esc(o.works || "—") + "</small>" + (o.executor && !withoutExecutor ? '<small class="nav">' + avatar(o.executor) + esc(o.executor) + "</small>" : "") + "</span></div>";
+    return '<div class="pcell"><a class="pn" target="_blank" rel="noopener" href="#/task/' + o.oid + '" title="Открыть карточку задачи">' + esc(o.number) + '</a><span class="pu"><b>' + esc(o.customer) + "</b><small>" + esc(o.works || "—") + "</small>" + (o.executor && !withoutExecutor ? '<small class="nav">' + avatar(o.executor) + esc(o.executor) + "</small>" : "") + "</span></div>";
   }
   function field(k, v, ph, req, type) {
     return '<input class="in' + (req ? " rq" : "") + '" data-dfd="' + esc(k) + '" type="' + (type || "text") + '" placeholder="' + esc(ph || "") + '" value="' + esc(v == null ? ans(k) : v) + '"' + dis() + ">";
@@ -119,7 +119,7 @@
     var LATE = ["Ждём заказчика", "Ушло на корректировки", "Нереальный срок", "Поздно добавили в план", "План поменяли", "Неполное ТЗ", "Поздно пришло ТЗ", "Ошибка, переделка", "Перегрузка", "Задача потерялась в CRM", "Заказчик отнимает время", "Другое"];
     d.late_rows.forEach(function (o) {
       var k = "q1:o" + o.oid;
-      lateRows.push(cells([project(o), o.status === "missed" ? '<span class="stl nw">Не сдан в срок</span>' : '<span class="stl">Сдан с опозданием</span>', "<b>" + dshort(o.plan_end) + "</b>", "<b>" + dshort(o.actual) + "</b>", '<span class="ov1 r">+' + o.delay + '</span><small class="ov1s">р.д.</small>', '<div class="an">' + sg(k + ":warned", ["Да", "Нет"], "sm") + "</div>",
+      lateRows.push(cells([project(o), o.status === "missed" ? '<span class="stl nw">Отправка не подтверждена</span>' : '<span class="stl">Сдан с опозданием</span>', "<b>" + dshort(o.plan_end) + "</b>", "<b>" + dshort(o.actual) + "</b>", '<span class="ov1 r">+' + o.delay + '</span><small class="ov1s">р.д.</small>', '<div class="an">' + sg(k + ":warned", ["Да", "Нет"], "sm") + "</div>",
         '<div class="an">' + select(k + ":why", LATE, null, true) + otherField(k + ":why") + '</div>', '<div class="an">' + field(k + ":change", null, "Одно изменение", true) + "</div>", o.status === "missed" ? field(k + ":new_date", null, "", false, "date") : '<div class="na">сдан</div>']));
     });
     lateRows.push(sep("Не взяты в работу в день старта", "sbR"));
@@ -136,7 +136,7 @@
       return cells([project(o, true), "<b>" + dshort(o.plan_end0) + "</b>", "<b>" + dshort(o.plan_end) + "</b>", '<span class="ov1 w">' + (o.shift > 0 ? "+" : "") + o.shift + '</span><small class="ov1s">р.д.</small>', '<div class="an">' + select(k + ":why", WHY, null, true) + otherField(k + ":why") + '</div>', '<div class="an">' + sg(k + ":known", ["Да", "Нет"], "sm") + "</div>"]);
     });
     var shifts = '<div class="blk b-chg"><div class="blh">Сдвиги сроков за неделю <span class="blh2">первое назначение срока не считается переносом</span></div>' + table(["Проект", "Было", "Стало", "Сдвиг", "Почему сдвинул", "Полина знает новый срок?"], shiftRows, "minmax(170px,1.2fr) 104px 104px 90px 250px 190px") + '<p class="rl2">Полина сообщает заказчику новый срок, при условии если опаздываем, поэтому важно, чтобы она узнала о сдвиге в тот же день.</p></div>';
-    var body = '<p class="src">Сдан = передан Полине. Все цифры и списки считает CRM по плану, который был на прошлой пятнице. Одна строка = одна задача CRM.</p>' + (d.live ? '<p class="dq">Для дней без снимка используются текущие сроки из «Занятости».</p>' : "") + cards + late + shifts + comment(1);
+    var body = '<p class="src">Дата сдачи — день, когда подтверждена отправка проекта заказчику. Все цифры и списки считает CRM по плану, который был на прошлой пятнице. Одна строка = одна задача CRM.</p>' + (d.live ? '<p class="dq">Для дней без снимка используются текущие сроки из «Занятости».</p>' : "") + cards + late + shifts + comment(1);
     return qa(1, "Сдача проектов за неделю", pills, body, true);
   }
 
@@ -148,16 +148,20 @@
     groups.forEach(function (g) {
       if (!g[2].length) return;
       rows.push(sep(g[0], g[1]));
-      g[2].forEach(function (o) {
+      g[2].forEach(function (o, idx) {
         var k = "q2:o" + o.oid;
         var who = '<span class="whs">' + avatar(o.executor) + '<select class="in rq who" data-dfplan="' + o.oid + '|executor_id"' + (o.pause ? " disabled" : dis()) + '>' + p.users.map(function (u) {
           return '<option value="' + u.id + '"' + (u.id === o.executor_id ? " selected" : "") + ">" + esc(u.name) + "</option>";
         }).join("") + "</select></span>";
-        rows.push(cells([project(o, true), '<div class="an">' + who + "</div>", '<div class="an">' + (o.pause ? '<span class="na">на паузе</span>' : planDate(o)) + "</div>", '<div class="an">' + field(k + ":risk", null, "Есть риск? Если нет, напишите «нет»", true) + "</div>", '<div class="an">' + field(k + ":comment", null, "Комментарий") + "</div>"], "an"));
+        var prev = g[2][idx - 1];
+        var priority = prev && !RO ? '<button type="button" data-dfswap="' + o.oid + ':' + prev.oid + '">Выше в очереди</button>' : '';
+        rows.push(cells([project(o, true) + priority, '<div class="an">' + who + "</div>", '<div class="an">' + (o.pause ? '<span class="na">на паузе</span>' : planDate(o) + (RO ? "" : '<span hidden data-dfdateactions><button type="button" data-dfdate="apply">Применить срок</button><button type="button" data-dfdate="cancel">Отменить</button></span>')) + "</div>", '<div class="an">' + field(k + ":risk", null, "Есть риск? Если нет, напишите «нет»", true) + "</div>", '<div class="an">' + field(k + ":comment", null, "Комментарий") + "</div>"], "an"));
       });
     });
-    var approval = '<div class="apr"><div class="aprh"><span class="shq">Утверждаете план занятости на ' + dshort(p.start).slice(0, 5) + "–" + dshort(p.end).slice(0, 5) + "?</span>" + sg("q2:approval", ["Утверждаю", "Нужны изменения"], "apm") + '</div><div id="df-apr"' + (ans("q2:approval") === "Нужны изменения" ? "" : " hidden") + ">" + field("q2:changes", null, "Что изменить в плане", true) + "</div></div>";
-    var body = '<p class="src">План собирает CRM по графику занятости. Иван проверяет и утверждает. Сдать = передать Полине.</p><div class="blk b-plan"><div class="blh">План на неделю</div>' + table(["Проект", "Исполнитель", "Срок сдачи", "Риск", "Комментарий"], rows, "minmax(170px,1.1fr) 170px 150px minmax(210px,1.5fr) minmax(150px,1fr)") + "</div>" + approval + comment(2);
+    var undo = D.undoPriority;
+    var undoButton = !RO && undo ? '<button type="button" data-dfswap="' + undo.join(":") + '" data-dfundo>Отменить перестановку</button>' : "";
+    var approval = undoButton + '<div class="apr"><div class="aprh"><span class="shq">Утверждаете план занятости на ' + dshort(p.start).slice(0, 5) + "–" + dshort(p.end).slice(0, 5) + "?</span>" + sg("q2:approval", ["Утверждаю", "Нужны изменения"], "apm") + '</div><div id="df-apr"' + (ans("q2:approval") === "Нужны изменения" ? "" : " hidden") + ">" + field("q2:changes", null, "Что изменить в плане", true) + "</div></div>";
+    var body = '<p class="src">План собирает CRM по графику занятости. Иван проверяет и утверждает. Срок сдачи — плановая дата отправки заказчику.</p><div class="blk b-plan"><div class="blh">План на неделю</div>' + table(["Проект", "Исполнитель", "Срок сдачи", "Риск", "Комментарий"], rows, "minmax(170px,1.1fr) 170px 150px minmax(210px,1.5fr) minmax(150px,1fr)") + "</div>" + approval + comment(2);
     return qa(2, "План занятости на " + dshort(p.start).slice(0, 5) + "–" + dshort(p.end).slice(0, 5), pills, body, false);
   }
 
@@ -260,15 +264,25 @@
   function scheduleSave(situationsChanged) {
     if (RO) return;
     var state = M;
-    drafts.set(state.week, state);
+    drafts.set(state.storageKey, state);
     if (situationsChanged) state.situationsDirty = true;
+    persist(state);
     saveState("Сохраняю…");
     clearTimeout(state.timer);
     state.timer = setTimeout(function () { saveNow(state); }, 550);
   }
+  function persist(state) {
+    if (!state.storageKey) return;
+    var answers = Object.assign({}, state.pending && state.pending.answers, state.dirty);
+    var situations = state.situationsDirty || (state.pending && state.pending.situations) ? state.situations : null;
+    try {
+      if (Object.keys(answers).length || situations) sessionStorage.setItem(state.storageKey, JSON.stringify({answers:answers, situations:situations}));
+      else sessionStorage.removeItem(state.storageKey);
+    } catch (_) {}
+  }
   function saveNow(state) {
     state = state || M;
-    if (!state.week || state.saving) return;
+    if (!state.week || state.saving || (state.uid && state.uid !== (window.MPBC && MPBC.me && MPBC.me.id))) return;
     clearTimeout(state.timer);
     var payload = { answers: state.dirty };
     if (state.situationsDirty) payload.situations = structuredClone(state.situations);
@@ -276,13 +290,21 @@
     state.dirty = {};
     state.situationsDirty = false;
     state.saving = true;
+    state.pending = payload;
     return api("/reports/design2/save", { start: state.week, payload: payload }).then(function () {
+      state.pending = null;
+      persist(state);
+      if (state.report) {
+        Object.assign(state.report.answers, payload.answers);
+        if (payload.situations) state.report.situations = payload.situations;
+      }
       if (state === M) saveState("Сохранено");
       state.saving = false;
       if (Object.keys(state.dirty).length || state.situationsDirty) saveNow(state);
-      else drafts.delete(state.week);
+      else drafts.delete(state.storageKey);
     }, function (e) {
       state.saving = false;
+      state.pending = null;
       state.dirty = Object.assign(payload.answers, state.dirty);
       state.situationsDirty = state.situationsDirty || Boolean(payload.situations);
       if (state === M) saveState("Ошибка сохранения");
@@ -349,10 +371,32 @@
     var scroll = window.scrollY;
     mount.innerHTML = render();
     mount.querySelectorAll(".qa").forEach(function (q) { if (open.indexOf(q.dataset.q) >= 0) q.classList.add("open"); });
-    validate(mount); window.scrollTo(0, scroll); scheduleSave();
+    validate(mount); window.scrollTo(0, scroll);
   }
   function bind(mount) {
     mount.addEventListener("click", function (e) {
+      var dateAction = e.target.closest("[data-dfdate]");
+      if (dateAction && !RO) {
+        var input = dateAction.closest(".tr").querySelector("input[data-dfplan]");
+        if (dateAction.dataset.dfdate === "apply") updatePlan(input);
+        else input.value = dInput(D.plan.rows.find(o => o.oid === +input.dataset.dfplan.split("|")[0]).plan_end);
+        dateAction.parentNode.hidden = true;
+        return;
+      }
+      var swap = e.target.closest("[data-dfswap]");
+      if (swap && !RO) {
+        var ids = swap.dataset.dfswap.split(":").map(Number), report = D;
+        var a = report.plan.rows.find(o => o.oid === ids[0]), b = report.plan.rows.find(o => o.oid === ids[1]);
+        swap.disabled = true;
+        api("/reports/design2/plan", {oid:a.oid, swap_with:b.oid, rank:ids[2] || a.plan_rank || a.oid, other_rank:ids[3] || b.plan_rank || b.oid}).then(function () {
+          var rank = a.plan_rank || a.oid;
+          a.plan_rank = b.plan_rank || b.oid; b.plan_rank = rank;
+          report.undoPriority = swap.hasAttribute("data-dfundo") ? null : [a.oid,b.oid,a.plan_rank,b.plan_rank];
+          report.plan.rows.sort((x,y) => (x.plan_rank || x.oid) - (y.plan_rank || y.oid));
+          if (report === D) redraw();
+        }).catch(function (err) { swap.disabled = false; toast(String(err)); });
+        return;
+      }
       var h = e.target.closest(".qb");
       if (h) { h.parentNode.classList.toggle("open"); return; }
       var b = e.target.closest(".sg button");
@@ -387,7 +431,7 @@
       if (t.classList.contains("dtx")) { var v = t.value.replace(/\D/g, "").slice(0, 6), out = v.slice(0, 2); if (v.length > 2) out += "." + v.slice(2, 4); if (v.length > 4) out += "." + v.slice(4, 6); t.value = out; }
       if (t.dataset.dfsit) onSit(t);
       else if (t.dataset.dfd) setAns(t.dataset.dfd, t.value);
-      else if (t.dataset.dfplan && t.dataset.dfplan.indexOf("|plan_end") > 0) { clearTimeout(t._dfTimer); t._dfTimer = setTimeout(function () { updatePlan(t); }, 700); }
+      else if (t.dataset.dfplan && t.dataset.dfplan.indexOf("|plan_end") > 0) { t.closest(".tr").querySelector("[data-dfdateactions]").hidden = false; }
       validate(mount);
     });
     mount.addEventListener("change", function (e) {
@@ -395,7 +439,7 @@
       if (t.classList.contains("dth")) {
         var text = t.parentNode.querySelector(".dtx"); text.value = dInput(t.value); text.dispatchEvent(new Event("input", { bubbles: true })); return;
       }
-      if (t.dataset.dfplan) { updatePlan(t); return; }
+      if (t.dataset.dfplan) { if (t.tagName === "SELECT") updatePlan(t); return; }
       if (t.dataset.dfd && t.tagName === "SELECT") {
         var oth = t.parentNode.querySelector(".oth1");
         if (oth) { var on = t.value === "Другое"; oth.hidden = !on; oth.classList.toggle("rq", on); if (!on) { oth.value = ""; setAns(t.dataset.dfd + "Other", ""); } }
@@ -405,13 +449,30 @@
 
   function load(start, report) {
     function apply(d) {
+      if (!S.rp || start !== S.rp.start || S.rp.kind !== "design") return;
       var mount = document.getElementById("dfr-mount");
       if (!mount) return;
       D = d; RO = !d.can_edit;
       var week = d.week_start;
-      M = (!RO && drafts.get(week)) || {
+      var uid = window.MPBC && MPBC.me && MPBC.me.id;
+      var storageKey = uid ? "ds-design-report:" + uid + ":" + week : "";
+      var cached = !RO && drafts.get(storageKey);
+      M = cached || {
+        uid: uid, storageKey: storageKey,
         week: week, answers: structuredClone(d.answers || {}), situations: structuredClone(d.situations || []), dirty: {}
       };
+      if (!RO && !cached && storageKey) {
+        try {
+          var draft = JSON.parse(sessionStorage.getItem(storageKey));
+          if (draft) {
+            Object.assign(M.answers, draft.answers);
+            M.dirty = draft.answers;
+            if (draft.situations) { M.situations = draft.situations; M.situationsDirty = true; }
+            scheduleSave();
+          }
+        } catch (_) {}
+      }
+      M.report = d;
       if (mount) { mount.innerHTML = render(); if (!mount._dfBound) { mount._dfBound = true; bind(mount); } validate(mount); }
     }
     if (start !== S.rp.start || S.rp.kind !== "design") return;

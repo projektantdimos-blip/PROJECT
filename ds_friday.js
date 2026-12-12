@@ -16,7 +16,7 @@
     var globalName = kind === "ops" ? "DSOpsFriday" : kind === "design" ? "DSDesignFriday" : "DSSalesReport";
     if (window[globalName]) return Promise.resolve();
     if (modulePromises[kind]) return modulePromises[kind];
-    var file = kind === "ops" ? "ds_ops_friday.js?v=20261128vis1" : kind === "design" ? "ds_design_friday.js?v=20261127e" : "report_sales.js?v=20261130evening";
+    var file = kind === "ops" ? "ds_ops_friday.js?v=20261212audit" : kind === "design" ? "ds_design_friday.js?v=20261212delivery" : "report_sales.js?v=20261212audit";
     modulePromises[kind] = new Promise(function (resolve, reject) {
       var script = document.createElement("script");
       script.src = file;
@@ -28,11 +28,12 @@
   }
   function reportStart(kind) {
     if (kind !== "sales") return isoDay(monday());
-    var parts = new Intl.DateTimeFormat("en-CA", {timeZone:"Europe/Moscow", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", hourCycle:"h23"}).formatToParts(new Date());
+    var parts = new Intl.DateTimeFormat("en-CA", {timeZone:"Europe/Moscow", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"}).formatToParts(new Date());
     var v = Object.fromEntries(parts.map(function (p) { return [p.type, p.value]; }));
     var day = new Date(Date.UTC(+v.year, +v.month - 1, +v.day));
     var weekday = day.getUTCDay();
-    day.setUTCDate(day.getUTCDate() - (weekday === 5 && +v.hour < 12 ? 7 : (weekday + 2) % 7));
+    var cutoffMinutes = day.toISOString().slice(0, 10) >= "2026-12-18" ? 14 * 60 + 30 : 12 * 60;
+    day.setUTCDate(day.getUTCDate() - (weekday === 5 && +v.hour * 60 + +v.minute < cutoffMinutes ? 7 : (weekday + 2) % 7));
     return day.toISOString().slice(0, 10);
   }
   function loadReport() {

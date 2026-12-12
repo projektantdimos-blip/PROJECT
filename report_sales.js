@@ -411,7 +411,7 @@
       var kpId = r.kp, reason = KV[kpId + "|refuse_reason"] || "", back = KV[kpId + "|refuse_back"] || "";
       if (backShort) back = back === "Нет" ? "Нет" : back ? "Да" : "";
       var off = back === "Нет";
-      return '<div class="ar5' + (i ? "" : " f") + '" data-row="1"><div class="an4"><b>' + E(r.cells[1]) + "</b>" + fmt(num(r.cells[2])) + " ₽</div>"
+      return '<div class="ar5' + (i ? "" : " f") + '" data-row="1"><div class="an4"><b>'  + (!RO && kpId ? '<button type="button" class="sr-kp-link" data-sr-card="' + kpId + '">' + E(r.cells[1]) + '</button>' : E(r.cells[1])) + "</b>" + workCell(r.systems, "vt") + fmt(num(r.cells[2])) + " ₽</div>"
         + '<select class="in rq" data-akp="' + kpId + '|refuse_reason"' + dis() + ">" + selOpts(reason, REFUSE) + "</select>"
         + '<select class="in rq bk" data-akp="' + kpId + '|refuse_back"' + dis() + ">" + selOpts(back, BACK) + "</select>"
         + '<input class="in rq" data-after="1" data-ak="s1:rf:kp' + kpId + ':do" type="text" placeholder="Что делаю" value="' + E(AV["s1:rf:kp" + kpId + ":do"]) + '"' + (off || RO ? " disabled" : "") + ">"
@@ -421,8 +421,8 @@
       + '<div class="cmt"><input class="in" id="srRefC" data-ak="s1:refnote" type="text" placeholder="Комментарий (необязательно)" value="' + E(AV["s1:refnote"]) + '"' + dis() + "></div></div>" : "";
 
     var body = ac3("", "Запросы", rows.length, cmpSpan(s1.cmp, totalS, plr), lane, true)
-      + '<div class="pair">' + ac3("ok", "Продано", sold.length, fmt(soldSum) + " ₽", sold.length ? r1(sold) : '<div class="sr-empty">Нет продаж</div>', false)
-      + ac3("red", "Отказ", refs.length, fmt(refSum) + " ₽", refs.length ? r1(refs.map(function (r) { return { kp: r.kp, customer: r.cells[1], sv: r.cells[3], systems: r.systems, amt: r.cells[2] }; })) : '<div class="sr-empty">Нет отказов</div>', false) + "</div>" + fin;
+      + '<div class="pair">' + ac3("ok", "Продано", s1.sold == null ? "—" : sold.length, s1.sold == null ? "" : fmt(soldSum) + " ₽", sold.length ? r1(sold) : '<div class="sr-empty">' + (s1.sold == null ? "В архиве отсутствуют данные о первых предоплатах" : "Нет продаж") + "</div>", false)
+      + ac3("red", "Отказ", refs.length, fmt(refSum) + " ₽", refs.length ? fin : '<div class="sr-empty">Нет отказов</div>', true) + "</div>";
     if (R.daily_summaries && R.daily_summaries.length) {
       body += '<div class="fin"><span class="lab">Итоги дня</span>' + R.daily_summaries.map(function (line) { return "<div>" + E(line) + "</div>"; }).join("") + "</div>";
     }
@@ -443,7 +443,7 @@
       var noteI = inputs.find(function (i) { return /:note$/.test(i.key); }) || {};
       var kind = AV[kindI.key] !== undefined ? AV[kindI.key] : (kindI.v || "");
       return '<div class="i r6"><span>' + (!RO && r.kp ? '<button class="sr-kp-link" type="button" data-sr-card="'+r.kp+'">'+E(r.cells[1])+'<small>Изменить КП</small></button>' : E(r.cells[1]) + (!r.kp && !RO ? "<small>Без привязки к КП</small>" : "")) + (r.payment_date ? '<small style="display:block">' +
-        E(dmIso(r.payment_date)) + (r.after_close ? " · Получен после закрытия" : "") + "</small>" : "") + "</span>" + workCell(r.systems)
+        E(dmIso(r.payment_date)) + (r.after_close ? " · Учтено в CRM после закрытия предыдущей отчётной недели" : "") + "</small>" : "") + "</span>" + workCell(r.systems)
         + '<span class="tc"><select class="tsel rq ' + (PTC[kind] || "") + '" data-ak="' + E(kindI.key) + '" aria-label="Тип оплаты"' + dis() + '><option value="">Выбрать тип</option>'
         + ["Предоплата", "Доплата", "Постоплата"].map(function (t) { return "<option" + (t === kind ? " selected" : "") + ">" + t + "</option>"; }).join("") + "</select></span>"
         + "<b>" + (r.amount == null ? E(r.cells[0]) : fmt(r.amount)) + '</b><input class="cmq" data-ak="' + E(noteI.key) + '" type="text" placeholder="Комментарий" aria-label="Комментарий к оплате" value="' + E(AV[noteI.key]) + '"' + dis() + "></div>";
@@ -463,7 +463,7 @@
   }
 
   // --------------------------------------------------------------- блок 3: План прошлой недели
-  function weeklyPayments(plan, threshold, fact, pct, period, mpb) {
+  function weeklyPayments(plan, threshold, fact, pct, period, manual) {
     var state = fact < threshold ? "r" : plan && fact < plan ? "y" : "g";
     var labels = {r: "ниже порога", y: "порог пройден", g: "план выполнен"};
     var scale = Math.max(plan * 1.12, threshold * 1.12, fact * 1.04, 1);
@@ -487,7 +487,7 @@
     var markers = plan === threshold ? marker(plan, "p", "план и порог")
       : marker(threshold, "t", "порог безубыточности") + (plan ? marker(plan, "p", "план") : "");
     return '<div class="v3c st-' + state + '"><div class="v3h"><span>Оплаты за неделю ' + E(period)
-      + '</span><small>' + (mpb ? "CRM + МПБ вручную" : "из реестра оплат") + '</small></div>'
+      + '</span><small>' + (manual ? "Реестр и ручные суммы" : "из реестра оплат") + '</small></div>'
       + '<div class="v3body"><div class="v3big"><div class="v3pc">' + (plan ? pct + '<small>%</small>' : "—")
       + '</div><div class="v3lb">плана</div><div class="v3tg">' + (plan ? labels[state] : "План не задан") + '</div></div><div class="v3rows">'
       + '<div class="v3r">' + label("План", plan, "#3b7dd8") + '<div class="v3t">' + bar(plan, fmt(plan), "background:#a9c8f0;color:#1f5bb0") + '</div>' + delta(plan) + '</div>'
@@ -502,15 +502,16 @@
   function block3() {
     var s3 = item("s3");
     var plan = Math.max(0, num(kvs(s3, "План"))), registry = s3.registry_fact == null ? num(kvs(s3, "Факт")) : s3.registry_fact;
-    var mpb = num(AV["s3:mpb"]), fact = registry + mpb, pct = plan ? Math.round(fact * 100 / plan) : 0;
+    var mpb = num(AV["s3:mpb"]), yadykin = num(AV["s3:yadykin"]), fact = registry + mpb + yadykin, pct = plan ? Math.round(fact * 100 / plan) : 0;
     var threshold = Math.max(0, num(s3.threshold)) || 300000;
     var mon = isoToD(WEEK), fri = isoToD(R.week_end) || (mon ? addBD(mon, 4) : null);
     var period = mon ? mon.getDate() + (mon.getMonth() === fri.getMonth() ? "" : " " + MONTHS[mon.getMonth()])
       + "–" + fri.getDate() + " " + MONTHS[fri.getMonth()] : "";
     var body = '<div id="sr-weekly-chart" data-plan="' + plan + '" data-threshold="' + threshold + '" data-registry="' + registry + '" data-period="' + E(period) + '">'
-      + weeklyPayments(plan, threshold, fact, pct, period, mpb) + '</div>'
-      + '<form class="sr-mpb"><div><b>Факт за неделю</b><small id="sr-mpb-source">Реестр оплат: ' + fmt(registry) + ' ₽ · МПБ вручную: ' + fmt(mpb) + ' ₽</small></div>'
+      + weeklyPayments(plan, threshold, fact, pct, period, mpb + yadykin) + '</div>'
+      + '<form class="sr-mpb" autocomplete="off"><div><b>Факт за неделю</b><small id="sr-mpb-source">Реестр оплат: ' + fmt(registry) + ' ₽ · МПБ вручную: ' + fmt(mpb) + ' ₽ · Ядыкин вручную: ' + fmt(yadykin) + ' ₽</small></div>'
       + '<label>МПБ, ₽ <input name="mpb" type="number" min="0" max="99999999" step="1" value="' + E(AV["s3:mpb"]) + '" placeholder="0"' + dis() + '></label>'
+      + '<label>Учитывать сумму от Ядыкина в плане работы, ₽ <small>Введите только сумму сверх уже учтённой в реестре оплат</small><input name="yadykin" type="number" min="0" max="99999999" step="1" value="' + E(AV["s3:yadykin"]) + '" placeholder="0"' + dis() + '></label>'
       + (RO ? "" : '<button type="submit" class="sr-mock-btn">Учесть в плане</button>') + '</form>'
       + '<div class="fin"><div><textarea class="ta rq" data-ak="s3:why" placeholder="Почему так? Одной-двумя фразами" aria-label="Почему так"' + dis() + ">" + E(AV["s3:why"]) + '</textarea></div>'
       + '<div><div class="g3" style="margin-top:0"><input class="in rq" data-ak="s3:action" type="text" placeholder="Что делаю?" aria-label="Что делаю" value="' + E(AV["s3:action"]) + '"' + dis() + '><input class="in rq" data-ak="s3:date" type="date" aria-label="К какой дате" title="К какой дате" value="' + E(AV["s3:date"]) + '"' + dis() + "></div></div></div>";
@@ -1246,6 +1247,7 @@
 
   // --------------------------------------------------------------- события (один раз, скоуп .sr)
   var EV = false;
+  var noteTimers = new WeakMap();
   function bindEvents() {
     if (EV) return;
     EV = true;
@@ -1391,14 +1393,16 @@
       if (RO || !e.target.matches(".sr .sr-mpb")) return;
       e.preventDefault();
       var amount = e.target.elements.mpb.value;
-      saveNote("s3:mpb", amount);
+      var yadykin = e.target.elements.yadykin.value;
+      if (amount !== (AV["s3:mpb"] || "")) saveNote("s3:mpb", amount);
+      if (yadykin !== (AV["s3:yadykin"] || "")) saveNote("s3:yadykin", yadykin);
       var chart = document.getElementById("sr-weekly-chart"), data = chart.dataset;
-      var registry = +data.registry, mpb = num(amount), plan = +data.plan, fact = registry + mpb;
+      var registry = +data.registry, mpb = num(amount), plan = +data.plan, fact = registry + mpb + num(yadykin);
       var percent = plan ? Math.round(fact * 100 / plan) : 0;
-      chart.innerHTML = weeklyPayments(plan, +data.threshold, fact, percent, data.period, mpb);
+      chart.innerHTML = weeklyPayments(plan, +data.threshold, fact, percent, data.period, mpb + num(yadykin));
       document.getElementById("sr-weekly-fact").textContent = fmt(fact);
       document.getElementById("sr-weekly-percent").textContent = plan ? percent + "%" : "—";
-      document.getElementById("sr-mpb-source").textContent = "Реестр оплат: " + fmt(registry) + " ₽ · МПБ вручную: " + fmt(mpb) + " ₽";
+      document.getElementById("sr-mpb-source").textContent = "Реестр оплат: " + fmt(registry) + " ₽ · МПБ вручную: " + fmt(mpb) + " ₽ · Ядыкин вручную: " + fmt(num(yadykin)) + " ₽";
     });
     document.addEventListener("change", function (e) {
       var t = e.target;
@@ -1421,6 +1425,7 @@
       }
       if (RO) return;
       if (t.type === "date" && !t.validity.valid) { rememberEdit(t, "Укажите существующую дату."); reportDrafts(); return; }
+      clearTimeout(noteTimers.get(t));
       if (!t.classList.contains("dtx")) forgetEdit(t);
       if (t.classList.contains("rsel")) t.title = t.value || t.getAttribute("aria-label");
       if (t.matches(".psel")) {
@@ -1523,6 +1528,16 @@
       if (!RO && t.matches("input,textarea")) {
         var old = drafts.edits[editId(t)];
         rememberEdit(t);
+        if (t.dataset.ak && t.matches('textarea,input[type="text"]:not(.dtx)')) {
+          clearTimeout(noteTimers.get(t));
+          var week = WEEK, owner = draftOwner;
+          noteTimers.set(t, setTimeout(function () {
+            if (week === WEEK && owner === currentDraftOwner() && !RO && drafts.edits[editId(t)]) {
+              forgetEdit(t);
+              saveNote(t.dataset.ak, t.value, t);
+            }
+          }, 350));
+        }
         if ((!old && editId(t)) || (old && old.error)) reportDrafts();
       }
       if (t.closest("#srb5")) recalc5();
@@ -1568,12 +1583,10 @@
       if (r.last_bd == null) r.last_bd = 99;
     });
     if (s1q.sold == null) {                                    // старый мост: продажи/отказы лежат в общем списке
-      s1q.sold = [];
       s1q.rows.forEach(function (r) {
         var st = pillT(r.cells[4]);
         if (st === "Отказ" || st === "В работе" || st === "В постоплате" || st === "Закрыто") {
           r.__skip = true;
-          if (st !== "Отказ") s1q.sold.push({ customer: r.cells[1], sv: typeof r.cells[3] === "string" ? r.cells[3] : "", amt: r.amt });
         }
       });
     }

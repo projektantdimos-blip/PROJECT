@@ -330,7 +330,8 @@
       + '<span class="r1"><span class="num">№' + E(o.number) + "</span><span>" + E(o.customer || "") + '</span><span class="fl">' + (o.urgent ? '<span class="pill urg">⚡ Срочно</span>' : "") + "</span></span>"
       + '<span class="ttl" style="display:block">' + E(o.object) + "</span>"
       + sysChips(o, true)
-      + '<span class="con ' + (late ? "bad" : "") + '" style="display:block">Договор до ' + dmy(o.due_date) + "</span>"
+      + '<span class="con ' + (late && stage !== "Корректировка" ? "bad" : "") + '" style="display:block">Договор до ' + dmy(o.due_date) + "</span>"
+      + (stage === "Корректировка" ? '<span class="con ' + (late ? "bad" : "") + '">' + (o.fix_end ? "Корректировка до " + dmy(o.fix_end) : "Срок корректировки не назначен") + "</span>" : "")
       + '<span class="meta">' + (o.executor ? ava(o.executor, "sm") + '<span style="font-size:.84rem;margin-right:auto">' + E(o.executor) + "</span>" : '<span class="pill muted" style="margin-right:auto">не назначен</span>')
       + (needPhone(o) ? '<span class="pill bad" title="В карточке заказчика не указан сотовый телефон">Нет телефона</span>' : "")
       + (withStage ? '<span class="pill muted"><i class="dot" style="background:' + (STAGE_COLOR[stage] || "#999") + '"></i>' + E(stage) + "</span>" : "")
@@ -353,6 +354,7 @@
     if (t.thread_id) btns.push('<button class="btn primary sm" data-chatopen="' + E(t.thread_id) + '">Открыть диалог</button>');
     if (t.order_id && t.order_number && !t.visit_id) btns.push('<a class="btn ' + (find(t.order_id) ? "ghost" : "primary") + ' sm" style="text-decoration:none" href="' + folderUrl({ number: t.order_number, object: t.object }, false) + '" title="Папка задачи на сервере">📂 Папка на сервере</a>');
     if (t.order_id && t.kind === "design" && !t.visit_id && find(t.order_id)) btns.push('<button class="btn primary sm" data-open="' + t.order_id + '">Открыть задачу</button>');
+    if (window.DSTaskDates) btns.push(DSTaskDates.button(t));
     if (ackMine(t)) btns.unshift('<button class="btn primary sm" data-tack="' + t.id + '">✓ Подтвердить получение</button>');
     if (t.state !== "work") btns.push('<button class="btn ghost sm" data-tstate="' + t.id + ':work">В работу</button>');
     if (t.state !== "wait") btns.push('<button class="btn ghost sm" data-tstate="' + t.id + ':wait">Ждём ответа</button>');
@@ -777,7 +779,7 @@
       + pzRow
       + '<label class="tm-l">Стадия' + (pz ? ' <small style="font-weight:400;color:var(--muted)">· задача на паузе: сначала «Вернуть»</small>' : "") + '</label><div class="tm-chips">' + stages.filter(function (s) { return s !== PAUSE; }).map(function (s) {
         return '<button type="button" class="tmchip ' + (s === (pz ? srv.pause_from : o.stage) ? "on" : "") + '" data-tmstage="' + E(s) + '"' + (pz ? ' disabled title="Сначала «Вернуть»" style="opacity:.55;cursor:not-allowed"' : "") + '><i style="background:' + (STAGE_COLOR[s] || "#999") + '"></i>' + E(s) + "</button>"; }).join("") + "</div>"
-      + (o.stage === "Корректировка" && (find(o.id) || {}).stage !== "Корректировка" ? '<div class="g2f">' + (o.manual_workflow ? "" : tmInp("Срок корректировки, рабочих дней", "fix_days", "number")) + '<div class="fld"><label>Замечания заказчика</label><textarea data-oe="fix_remarks" rows="4" maxlength="2000" placeholder="Каждый пункт с новой строки" ' + OE_FIELD + ">" + E(o.fix_remarks || "") + "</textarea></div></div>"
+      + (o.stage === "Корректировка" && (find(o.id) || {}).stage !== "Корректировка" ? '<div class="g2f">' + (o.manual_workflow ? "" : tmInp("Срок корректировки, рабочих дней (можно назначить позже)", "fix_days", "number")) + '<div class="fld"><label>Замечания заказчика</label><textarea data-oe="fix_remarks" rows="4" maxlength="2000" placeholder="Каждый пункт с новой строки" ' + OE_FIELD + ">" + E(o.fix_remarks || "") + "</textarea></div></div>"
         + '<div class="fld"><label>Категория корректировки</label><select data-oe="fix_cat" ' + OE_FIELD + '><option value="">—</option>' + FIX_CAT.map(function (x) { return "<option" + (x === o.fix_cat ? " selected" : "") + ">" + E(x) + "</option>"; }).join("") + "</select></div>" : "")
       + '<div class="g2f">' + tmInp("№ задачи", "number", "", !full) + '<div class="fld"><label>Ответственный</label><select data-oe="executor_id" ' + OE_FIELD + '><option value="0">— не назначен —</option>' + people.map(function (u) { return '<option value="' + u.id + '"' + (u.id === +o.executor_id ? " selected" : "") + ">" + E(u.name) + "</option>"; }).join("") + "</select></div></div>"
       + ((o.parts || []).filter(function (x) { return !x.delivered; }).length ? '<div class="g2f">' + o.parts.filter(function (x) { return !x.delivered; }).map(function (x) {
@@ -787,6 +789,7 @@
       + '<div class="fld"><label>Заказчик</label><input data-oe="customer" list="dsCust" value="' + E(o.customer || "") + '" ' + OE_FIELD + (full ? "" : " disabled") + "></div>"
       + '<datalist id="dsCust">' + (S.customers || []).map(function (c) { return '<option value="' + E(c.name) + '">'; }).join("") + "</datalist>"
       + '<div class="fld"><label>Объект (адрес)</label><textarea rows="3" data-oe="object" ' + OE_FIELD + ">" + E(o.object || "") + "</textarea></div>"
+      + tmInp("Этажность", "floors", "text")
       + sysPick(o, "oe")
       + '<label class="tm-l">Приоритет</label><div class="tm-chips">' + PRIOS.map(function (x) { return '<button type="button" class="tmchip ' + (x[0] === o.priority ? "on" : "") + '" data-tmprio="' + x[0] + '"><i style="background:' + x[2] + '"></i>' + x[1] + "</button>"; }).join("") + "</div>"
       + '<div class="g2f">' + tmInp("Дата постановки", "start_date", "date") + tmInp("Срок по договору", "due_date", "date") + "</div>"
@@ -831,7 +834,7 @@
     setModal(tmWrap());
   }
   function oePayload(o) {           // все поля формы в виде, в каком их принимает сервер
-    var pl = { number: o.number, customer: o.customer, object: o.object, system: sysLabel(o), systems: o.systems || [], systems_other: o.systems_other || "", modern: o.modern ? 1 : 0, stage: o.stage, executor_id: +o.executor_id || 0, start_date: o.start_date || "", due_date: o.due_date || "",
+    var pl = { number: o.number, customer: o.customer, object: o.object, floors: o.floors || "", system: sysLabel(o), systems: o.systems || [], systems_other: o.systems_other || "", modern: o.modern ? 1 : 0, stage: o.stage, executor_id: +o.executor_id || 0, start_date: o.start_date || "", due_date: o.due_date || "",
       plan_start: o.plan_start || "", plan_end: o.plan_end || "", priority: o.priority, edits: +o.edits || 0, urgent: o.urgent ? 1 : 0 };
     if (fixDates(o)) { pl.plan_start = o.fix_start || ""; pl.plan_end = o.fix_end || ""; }
     if (fullCtl()) pl.nonproj = o.nonproj ? 1 : 0;
@@ -930,7 +933,7 @@
   /* ---------- «Занятость» ---------- */
   var ACTIVE_WORK = ["В проектировании", "Проверка", "Корректировка"];
   var WD = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
-  function span(o) { if (o.fix_waiting) return ["", ""]; if (o.stage === "Корректировка" && o.fix_start) return [o.fix_start, o.fix_end || o.fix_start]; return [o.plan_start || o.start_date || "", o.plan_end || o.due_date || ""]; }
+  function span(o) { if (o.fix_waiting) return ["", ""]; if (o.stage === "Корректировка") return [o.fix_start || "", o.fix_end || ""]; return [o.plan_start || o.start_date || "", o.plan_end || o.due_date || ""]; }
   /* «Занятость»: бегунок над шкалой и полоса прокрутки двигают одно и то же окно; подпись — видимые даты.
      Открывается на выбранной дате (60 дней прошлого левее); после перерисовки — там же, где смотрели. */
   function fitLoadScroll() {
@@ -1697,7 +1700,7 @@
       var weekStatus = Object.assign({unmatched: "Не разобрано", amb: "Не разобрано", other: "Прочее поступление"}, ST);
       var rubles = function (amount) { return amount.toLocaleString("ru-RU", {maximumFractionDigits: 2}) + " ₽"; };
       weekly = '<section class="panel pad" aria-labelledby="onec-week-title" style="margin-bottom:16px">'
-        + '<h3 id="onec-week-title">Оплаты за неделю</h3><p class="sub">' + dmy(week.start) + ' 12:00 — ' + dmy(week.end) + ' 12:00 МСК'
+        + '<h3 id="onec-week-title">Оплаты за неделю</h3><p class="sub">' + dmy(week.start) + ' ' + E(week.start_time || '12:00') + ' — ' + dmy(week.end) + ' ' + E(week.end_time || '12:00') + ' МСК'
         + ' · поступлений ' + week.items.length + ' · <b>Итого ' + rubles(week.total) + '</b></p>'
         + '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Дата</th><th>Плательщик</th><th>Сумма</th><th>Задача</th><th>Итог</th></tr></thead><tbody>'
         + (week.items.map(function (x) {
@@ -1834,7 +1837,7 @@
     var id = e.dataTransfer.getData("text/plain"); if (!id) return;
     e.preventDefault();
     var dst = col.getAttribute("data-dropstage");
-    api("/orders/" + id + "/stage", { stage: dst }).then(function () { if (dst === "Корректировка" && find(+id)?.manual_workflow) toast("Корректировка передана на распределение"); else if (dst === "Корректировка") toast("Корректировка открыта с типовым сроком — поменять можно во вкладке «Корректировки»"); S.orders = null; S.tasks = null; return load().then(paint); }, function (er) { toast(String(er)); });
+    api("/orders/" + id + "/stage", { stage: dst }).then(function () { if (dst === "Корректировка" && find(+id)?.manual_workflow) toast("Корректировка передана на распределение"); else if (dst === "Корректировка") toast("Корректировка открыта. Назначьте срок во вкладке «Корректировки»."); S.orders = null; S.tasks = null; return load().then(paint); }, function (er) { toast(String(er)); });
   });
   document.addEventListener("click", function (e) {
     var inModal = !!e.target.closest("#ds-modal");
@@ -2138,7 +2141,7 @@
       return;
     }
     if (!S.form || !e.target.id) return;
-    var f = S.form, map = { nfNum: "number", nfCust: "customer", nfObj: "object", nfSys: "system", nfDue: "due", nfSum: "amount", nfAdvSum: "advSum", nfExec: "exec", nfFixDays: "fixDays", nfRemarks: "remarks", nfPlanEnd: "planEnd" };
+    var f = S.form, map = { nfNum: "number", nfCust: "customer", nfObj: "object", nfFloors: "floors", nfSys: "system", nfDue: "due", nfSum: "amount", nfAdvSum: "advSum", nfExec: "exec", nfFixDays: "fixDays", nfRemarks: "remarks", nfPlanEnd: "planEnd" };
     if (map[e.target.id]) f[map[e.target.id]] = e.target.value;
   });
   document.addEventListener("change", function (e) {
@@ -2205,14 +2208,14 @@
     var f = S.form;
     if (!f.number.trim() || !f.customer.trim() || !f.object.trim()) { f.err = "Заполните номер, заказчика и объект"; return paint(); }
     if (f.fix) {                                                // заказчика мост находит или заводит по названию, карточку не трогает
-      return api("/orders", { number: f.number.trim(), customer: f.customer.trim(), object: f.object.trim(), system: sysLabel(f), systems: f.systems || [], systems_other: (f.systems_other || "").trim(), modern: f.modern ? 1 : 0, due_date: f.due || "", stage: "Корректировка",
+      return api("/orders", { number: f.number.trim(), customer: f.customer.trim(), object: f.object.trim(), floors: f.floors || "", system: sysLabel(f), systems: f.systems || [], systems_other: (f.systems_other || "").trim(), modern: f.modern ? 1 : 0, due_date: f.due || "", stage: "Корректировка",
         executor_id: +f.exec || 0, fix_days: +f.fixDays || 0, fix_remarks: f.remarks || "" })
         .then(function (r) { makeFolder({ number: f.number.trim(), object: f.object.trim(), customer: f.customer.trim(), systems: f.systems, systems_other: (f.systems_other || "").trim() });
           S.form = null; S.customers = null; S.orders = null; toast("Задача поставлена на корректировку"); S.open = r.id; S.tab = "rounds"; S.rd = null; S.history = []; return load().then(paint); }, function (er) { f.err = String(er); paint(); });
     }
     if (f.work && !(+f.exec)) { f.err = "Выберите исполнителя — задача сразу уйдёт ему в работу"; return paint(); }
     api("/customers", { name: f.customer.trim() }).then(function (c) {
-      return api("/orders", { number: f.number.trim(), customer_id: c.id, object: f.object.trim(), system: sysLabel(f), systems: f.systems || [], systems_other: (f.systems_other || "").trim(), modern: f.modern ? 1 : 0, due_date: f.due || "", amount: +f.amount || 0,
+      return api("/orders", { number: f.number.trim(), customer_id: c.id, object: f.object.trim(), floors: f.floors || "", system: sysLabel(f), systems: f.systems || [], systems_other: (f.systems_other || "").trim(), modern: f.modern ? 1 : 0, due_date: f.due || "", amount: +f.amount || 0,
         adv_mode: f.adv ? "advance" : "none", adv_sum: f.adv ? (+f.advSum || 0) : 0, contract_date: new Date().toISOString().slice(0, 10), nonproj: f.np ? 1 : -1,
         stage: f.work ? "В проектировании" : "", executor_id: f.work ? +f.exec : 0, plan_end: f.work ? (f.planEnd || "") : "" });
     }).then(function (r) { if (f.work) toast("Задача создана и отдана в проектирование"); makeFolder({ number: f.number.trim(), object: f.object.trim(), customer: f.customer.trim(), systems: f.systems, systems_other: (f.systems_other || "").trim() });

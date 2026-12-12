@@ -49,7 +49,7 @@
       S.rop = false;
       if (!el.querySelector("iframe[data-ops-day]") || S.uid !== C.me.id) {
         S.uid = C.me.id; S.d = null;
-        el.innerHTML = '<iframe data-ops-day title="Сегодня — операционный менеджер" src="ops_today.html?v=20261211route3" style="display:block;width:100%;height:calc(100vh - 76px);min-height:440px;border:0"></iframe>';
+        el.innerHTML = '<iframe data-ops-day title="Сегодня — операционный менеджер" src="ops_today.html?v=20261212edit" style="display:block;width:100%;height:calc(100vh - 76px);min-height:440px;border:0"></iframe>';
       }
       return;
     }
@@ -154,7 +154,7 @@
     if (t.thread_id) return btn("Диалог", 'data-tdchat="' + E(t.thread_id) + '"');
     return "";
   }
-  function ackBtn(t) { return t.ack_wait && t.assignee_id === me().id ? btn("✓ Подтвердить получение", 'data-tdack="' + t.id + '"', "primary") : ""; }
+  function ackBtn(t) { return DSTaskDates.button(t) + (t.ack_wait && t.assignee_id === me().id ? btn("✓ Подтвердить получение", 'data-tdack="' + t.id + '"', "primary") : ""); }
   function orderSub(o) {
     return [o.customer, o.object, o.stage, o.executor].filter(Boolean).map(E).join(" · ");
   }
@@ -509,7 +509,7 @@
         (as ? (canStart ? btn("→ В проектирование", 'data-tdstage="' + o.id + '" data-to="В проектировании"', "primary") : "") : assignSel(o.id, d)) + btn("Открыть", 'data-tdorder="' + o.id + '"'));
     })), "", anyAs ? "Распределено, но стадия не переведена (Г-11). Красным — плановое начало уже прошло." : "");
     if (b.fix && b.fix.length) h += panel("fix", "Корректировки", b.fix.length, b.fix.map(function (o) {
-      return row(dot("info"), "№" + E(o.number) + " · " + E(o.object || ""), [o.executor, o.due_date ? "срок " + dm(o.due_date) : ""].filter(Boolean).map(E).join(" · "), "<b>" + dn(o.days) + "</b>на стадии", btn("Открыть", 'data-tdorder="' + o.id + '"'));
+      return row(dot("info"), "№" + E(o.number) + " · " + E(o.object || ""), [o.executor, o.fix_end ? "корректировка до " + dm(o.fix_end) : "срок корректировки не назначен"].filter(Boolean).map(E).join(" · "), "<b>" + dn(o.days) + "</b>на стадии", btn("Открыть", 'data-tdorder="' + o.id + '"'));
     }).join(""));
     if (b.load && b.load.length) h += panel("load", "Загрузка проектировщиков", "", b.load.map(function (p) {
       var segs = p.items.map(function (x) {

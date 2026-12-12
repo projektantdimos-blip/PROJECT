@@ -108,18 +108,30 @@
   function syncFs() { document.body.classList.toggle("team-fs", cur() === "team"); }
   window.addEventListener("hashchange", syncFs);
   function stopTimer() { if (S.timer) { clearInterval(S.timer); S.timer = null; } }
+  var roomVersion = 0, pollVersion = 0, pollingRoom = -1;
   function startTimer() {
     stopTimer();
     S.timer = setInterval(function () {
       if (cur() !== "team") { stopTimer(); return; }
-      if (document.hidden || !C.loggedIn()) return;
+      if (document.hidden || !C.loggedIn() || pollingRoom === roomVersion) return;
+      pollingRoom = roomVersion;
       S.tick++;
+      var room = S.cur, version = roomVersion, poll = ++pollVersion;
       C.call("/team/rooms/" + encodeURIComponent(S.cur) + "/messages?after=" + S.lastId).then(function (ms) {
+        if (version !== roomVersion || poll !== pollVersion) return;
         if (addMsgs(ms)) { paintPoll(); loadAiTasks(); C.call("/team/rooms/" + encodeURIComponent(S.cur) + "/read", { body: {} }).then(function () { return loadRooms(); }); }
         else if (S.tick % 4 === 0) loadRooms();
         if (S.tick % 3 === 0) loadAiTasks();
-        if (S.tick % 2 === 0) C.call("/team/rooms/" + encodeURIComponent(S.cur) + "/messages").then(function (all) { var a = JSON.stringify(all.map(function (m) { return [m.id, m.reactions, m.read_by, m.text, m.edited]; })), b = JSON.stringify(S.msgs.map(function (m) { return [m.id, m.reactions, m.read_by, m.text, m.edited]; })); if (a !== b && (!all.length || all[all.length - 1].id <= S.lastId)) { S.msgs = all; S.lastId = all.length ? all[all.length - 1].id : S.lastId; paintPoll(); } }).catch(function () {});      // реакции, «прочитали» и удалённые сообщения
-      }).catch(function () {});
+        if (S.tick % 2 === 0) {
+          var last = S.lastId;
+          return C.call("/team/rooms/" + encodeURIComponent(room) + "/messages").then(function (all) {
+            if (version !== roomVersion || poll !== pollVersion || S.lastId !== last) return;
+            if (JSON.stringify(all) !== JSON.stringify(S.msgs)) {
+              S.msgs = all; S.lastId = all.length ? all[all.length - 1].id : 0; paintPoll();
+            }
+          }).catch(function () {});
+        }
+      }).catch(function () {}).finally(function () { if (pollingRoom === version) pollingRoom = -1; });
     }, 4000);
   }
   /* ИИ: подсказки «Поручение» под сообщениями — мост ищет их в фоне после отправки (ds_ai_ops); задача ставится только по кнопке */
@@ -267,15 +279,22 @@
     if (C.sync) { /* бейдж меню обновится при следующем опросе */ }
   }
   function openRoom(id, first) {
+    var version = ++roomVersion;
+    if (id !== S.cur) {
+      S.reply = null;
+      if (S.pend && !S.pend.busy) { S.pend.items.forEach(function (x) { if (x.url) URL.revokeObjectURL(x.url); }); }
+      S.pend = null;
+    }
     S.cur = id; S.msgs = []; S.lastId = 0; S.urg = false; S.editMsg = null;
     if (!first) { var ch0 = document.querySelector(".x-chat"); if (ch0) ch0.classList.add("open"); }      /* на телефоне: список → чат */
     if (!first) { try { history.replaceState(null, "", "#/team?room=" + encodeURIComponent(id)); } catch (e) {} }
     paintRooms();
     $("tThread").innerHTML = '<div class="x-empty" style="padding:40px">Загрузка…</div>';
     return C.call("/team/rooms/" + encodeURIComponent(id) + "/messages").then(function (ms) {
-      S.msgs = ms; S.lastId = ms.length ? ms[ms.length - 1].id : 0; S.aiTasks = {}; paintThread(); paintInfo(); loadAiTasks();
+      if (version !== roomVersion) return;
+      addMsgs(ms); S.aiTasks = {}; paintThread(); paintInfo(); loadAiTasks();
       return C.call("/team/rooms/" + encodeURIComponent(id) + "/read", { body: {} }).then(loadRooms).then(function () { C.refresh(); });
-    }).catch(function (e) { $("tThread").innerHTML = '<div class="x-empty" style="padding:40px">' + E(e) + "</div>"; });
+    }).catch(function (e) { if (version !== roomVersion) return; $("tThread").innerHTML = '<div class="x-empty" style="padding:40px">' + E(e) + "</div>"; });
   }
   var RX = ["👍", "❤️", "😂", "🔥", "🤝", "👀", "🗿", "🤡", "💀", "🫡", "🥲", "😎", "🤯", "🙏"];
   function fileIcon(n) { var x = (String(n).split(".").pop() || "").toLowerCase(); return /^(pdf)$/.test(x) ? "📕" : /^(doc|docx|rtf|odt)$/.test(x) ? "📘" : /^(xls|xlsx|csv|ods)$/.test(x) ? "📗" : /^(zip|rar|7z)$/.test(x) ? "🗜️" : /^(dwg|dxf)$/.test(x) ? "📐" : /^(mp4|mov|avi)$/.test(x) ? "🎞️" : /^(mp3|ogg|wav|m4a)$/.test(x) ? "🎵" : "📄"; }
@@ -617,7 +636,11 @@
       return C.call("/team/rooms/" + encodeURIComponent(room) + "/send-file", { body: { text: text, filename: first.name, mime: first.blob.type || "application/octet-stream", upload: toks[0], uploads: toks.slice(1), urgent: urgent, reply_to: reply ? reply.id : 0 } });
     }).then(function () {
       if (S.pend === p) { p.items.forEach(function (x) { if (x.url) URL.revokeObjectURL(x.url); }); S.pend = null; }
-      S.urg = false; S.reply = null; S.drafts[room] = ""; if ($("tIn")) $("tIn").value = "";
+      if ((S.drafts[room] || "").trim() === text) S.drafts[room] = "";
+      if (S.cur === room) {
+        S.urg = false; S.reply = null;
+        if ($("tIn") && $("tIn").value.trim() === text) $("tIn").value = "";
+      }
       return C.call("/team/rooms/" + encodeURIComponent(room) + "/messages?after=" + last);
     }).then(function (ms) { if (S.cur === room) { addMsgs(ms); paintThread(); } loadRooms(); })
       .catch(function (e) { p.busy = false; p.pct = null; toast(E(e)); if (S.cur === room) paintThread(true); });
@@ -671,16 +694,22 @@
     if (S.pend) { sendPending(); return; }
     var i = $("tIn"), text = i.value.trim(); if (!text) return;
     var room = S.cur, urgent = S.urg, reply = S.reply, last = S.lastId;
-    i.value = ""; i.style.height = "auto"; S.drafts[room] = ""; S.urg = false; S.reply = null;           /* набранное стирается сразу после нажатия «Отправить» */
-    var rb = document.querySelector(".x-replybar"); if (rb) rb.remove();
-    var ub = $("tUrg"); if (ub) ub.classList.remove("on");
+    if (!S.sending) S.sending = {};
+    if (S.sending[room]) return;
+    S.sending[room] = true;
     C.call("/team/rooms/" + encodeURIComponent(room) + "/send", { body: { text: text, urgent: urgent, reply_to: reply ? reply.id : 0 } }).then(function () {
-      return C.call("/team/rooms/" + encodeURIComponent(room) + "/messages?after=" + last);
-    }).then(function (ms) { if (S.cur === room) { addMsgs(ms); paintThread(); setTimeout(loadAiTasks, 3500); } loadRooms(); if (urgent) toast("Срочное отправлено — сотрудники получат оповещение, даже в тихие часы"); })
-      .catch(function (e) {
-        var j = $("tIn"); if (S.cur === room && j && !j.value) { j.value = text; S.drafts[room] = text; S.reply = reply; }      /* не отправилось — текст возвращается в поле */
-        toast(E(e));
+      if ((S.drafts[room] || "").trim() === text) S.drafts[room] = "";
+      if (S.cur === room) {
+        var input = $("tIn");
+        if (input && input.value.trim() === text) { input.value = ""; input.style.height = "auto"; }
+        if (S.reply === reply) S.reply = null;
+        S.urg = false; paintThread(true);
+      }
+      return C.call("/team/rooms/" + encodeURIComponent(room) + "/messages?after=" + last).then(function (ms) {
+        if (S.cur === room) { addMsgs(ms); paintThread(); setTimeout(loadAiTasks, 3500); }
+        loadRooms();
       });
+    }).catch(function (e) { toast(E(e)); }).finally(function () { delete S.sending[room]; });
   }
   function paintInfo() {
     var el = $("tInfo"); if (!el) return;

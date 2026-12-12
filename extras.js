@@ -58,9 +58,9 @@
     return MPBC.call("/reminders").then(function (rs) {
       MY = rs.map(fromServer);
       var done = false; try { done = localStorage.getItem("ds_my_imported") === "1"; } catch (e) {}
-      var loc = done ? [] : localLoad().filter(function (x) { return !x.done && fireAtLocal(x) > Date.now() - 29 * 864e5; });
+      var loc = done ? [] : localLoad().filter(function (x) { return !x.done && fireAt(x) > Date.now() - 29 * 864e5; });
       if (!loc.length) { try { localStorage.setItem("ds_my_imported", "1"); } catch (e) {} return MY; }
-      var items = loc.map(function (x) { return { title: x.t, d: x.d || "", tm: x.tm || "", before: x.b || 0, fire_ts: fireAtLocal(x) / 1000, rep: x.rep || "", task_row: x.task || 0, task_label: x.tl || "" }; });
+      var items = loc.map(function (x) { return { title: x.t, d: x.d || "", tm: x.tm || "", before: x.b || 0, fire_ts: fireAt(x) / 1000, rep: x.rep || "", task_row: x.task || 0, task_label: x.tl || "" }; });
       return MPBC.call("/reminders/import", { body: { items: items } }).then(function () {
         try { localStorage.setItem("ds_my_backup", localStorage.getItem("ds_my") || "[]"); localStorage.removeItem("ds_my"); localStorage.setItem("ds_my_imported", "1"); } catch (e) {}
         toast("Перенёс личные напоминания на сервер: " + loc.length);
@@ -116,16 +116,54 @@
   function fire(x) {
     if (x.server) markShown(x.id + ":" + x.fireTs); else { x.fired = true; x.snoozeTo = null; mySave(); }
     var b = document.createElement("div"); b.className = "x-banner";
-    b.innerHTML = "<b>Напоминание" + (x.b ? " · " + beforeLabel(x.b) : "") + "</b><p>" + E(x.t) + (x.tm ? " — " + E(when(pd(x.d) || today())) + ", " + E(x.tm) : "") + '</p><div class="acts"><button class="x-btn primary" data-a="done" style="padding:8px 14px">Выполнено</button><button class="x-btn ghost" data-a="snz" style="padding:8px 14px">Через 10 мин</button>' + (x.task ? '<button class="x-btn ghost" data-a="open" style="padding:8px 14px">Открыть задачу</button>' : "") + "</div>";
+    b.innerHTML = "<b>Напоминание" + (x.b ? " · " + beforeLabel(x.b) : "") + "</b><p>" + E(x.t) + (x.tm ? " — " + E(when(pd(x.d) || today())) + ", " + E(x.tm) : "") + '</p><div class="acts"><button class="x-btn primary" data-a="done" style="padding:8px 14px">Выполнено</button><button class="x-btn ghost" data-a="snz" style="padding:8px 14px">Через 10 мин</button><button type="button" class="x-btn ghost" data-a="edit" aria-expanded="false">Изменить</button>' + (x.task ? '<button class="x-btn ghost" data-a="open" style="padding:8px 14px">Открыть задачу</button>' : "") + "</div>";
     b.querySelector('[data-a="done"]').onclick = function () { setDone(x, true); b.remove(); };
-    b.querySelector('[data-a="snz"]').onclick = function () { snooze(x); b.remove(); };
+    b.querySelector('[data-a="snz"]').onclick = () => postpone(10);
+    const edit = b.querySelector('[data-a="edit"]');
+    edit.onclick = function () {
+      const existing = b.querySelector("form");
+      if (existing) { existing.querySelector("input").focus(); return; }
+      edit.setAttribute("aria-expanded", "true");
+      const form = document.createElement("form");
+      form.style.cssText = "display:grid;gap:12px;margin-top:16px;border-top:1px solid #d6deea;padding-top:14px";
+      form.innerHTML = '<label style="display:grid;gap:5px;font-weight:600">Текст напоминания<input name="title" required maxlength="300" style="width:100%;padding:10px;box-sizing:border-box;font-weight:400"></label>'
+        + '<fieldset style="border:0;padding:0;margin:0"><legend style="padding:0;font-weight:600">Напомнить через</legend><span style="display:flex;gap:8px;margin-top:5px"><input aria-label="Интервал" type="number" name="amount" min="1" step="1" required value="10" style="width:6em;padding:8px">'
+        + '<select name="unit" aria-label="Единица времени" style="padding:8px"><option value="1">минут</option><option value="60">часов</option><option value="1440">дней</option></select></span></fieldset>'
+        + '<div class="acts"><button class="x-btn primary" type="submit"></button><button class="x-btn ghost" type="button" data-cancel>Отмена</button></div>';
+      form.elements.title.value = x.t;
+      const update = () => {
+        const n = form.elements.amount.valueAsNumber, unit = form.elements.unit.value;
+        form.elements.amount.max = Math.floor(3 * 365 * 24 * 60 / Number(unit));
+        const words = {1:["минуту","минуты","минут"],60:["час","часа","часов"],1440:["день","дня","дней"]}[unit];
+        const idx = n % 100 >= 11 && n % 100 <= 14 ? 2 : n % 10 === 1 ? 0 : n % 10 >= 2 && n % 10 <= 4 ? 1 : 2;
+        form.querySelector("[type=submit]").textContent = Number.isInteger(n) && n > 0 ? "Сохранить и напомнить через " + n + " " + words[idx] : "Сохранить";
+      };
+      form.oninput = update; update();
+      form.querySelector("[data-cancel]").onclick = () => { form.remove(); edit.setAttribute("aria-expanded", "false"); edit.focus(); };
+      form.onsubmit = e => { e.preventDefault(); postpone(form.elements.amount.valueAsNumber * Number(form.elements.unit.value), form.elements.title.value.trim()); };
+      b.append(form); form.elements.title.focus();
+    };
+    async function postpone(minutes, title) {
+      if (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > 3 * 365 * 24 * 60 || title === "") { toast("Проверьте текст и интервал"); return; }
+      const buttons = Array.from(b.querySelectorAll("button"));
+      buttons.forEach(el => el.disabled = true);
+      try {
+        if (x.server) {
+          await MPBC.call("/reminders/" + x.id + "/snooze", {body:{minutes, title}});
+          b.remove(); await myLoad();
+        } else {
+          const item = myList().find(item => item.id === x.id);
+          if (!item || item.done) throw Error("Напоминание уже завершено или удалено");
+          if (title !== undefined) item.t = title;
+          item.fired = false; item.snoozeTo = Date.now() + minutes * 60000; mySave();
+          b.remove();
+        }
+        paintMyIfOpen(); toast("Следующий сигнал через " + minutes + " мин.");
+      } catch (error) { buttons.forEach(el => el.disabled = false); toast(E(error)); }
+    }
     var op = b.querySelector('[data-a="open"]'); if (op) op.onclick = function () { go("#/task/" + x.task); b.remove(); };
     banners().appendChild(b);
     systemNotify(x); paintMyIfOpen();
-  }
-  function snooze(x) {
-    if (x.server) { MPBC.call("/reminders/" + x.id + "/snooze", { body: { minutes: 10 } }).then(function () { return myLoad(); }).then(function () { paintMyIfOpen(); toast("Напомню через 10 минут"); }).catch(function (e) { toast(E(e)); }); return; }
-    x.fired = false; x.snoozeTo = Date.now() + 10 * 60000; mySave(); paintMyIfOpen(); toast("Напомню через 10 минут");
   }
   function tick() {
     var now = Date.now(), changed = false;
@@ -188,18 +226,22 @@
   function todoHtml(x) {
     if (myEdit === x.id && !x.done) return todoEditHtml(x);
     var d = pd(x.d), over = d && d < today() && !x.done;
+    var signal = fireAt(x);
+    var nextSignal = !x.done && signal > Date.now() ? new Date(signal) : null;
     return '<div class="x-todo ' + (x.done ? "done" : "") + '" data-id="' + x.id + '"><button class="ck" data-a="ck" title="Выполнено">' + ic("check") + '</button><div class="bx"><div class="tt">' + E(x.t) + '</div><div class="mt">'
       + '<span class="x-pill ' + (over ? "over" : "blue") + '">' + ic("bell") + (d ? when(d) : "без даты") + (x.tm ? ", " + E(x.tm) : "") + " · " + beforeLabel(x.b || 0) + "</span>"
+      + (nextSignal ? '<span class="x-pill">Следующий сигнал: ' + E(nextSignal.toLocaleString("ru-RU", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"})) + "</span>" : "")
       + (x.rep ? '<span class="x-pill">' + ic("repeat") + repLabel(x.rep) + "</span>" : "")
       + (x.task ? '<span class="x-pill acc" style="cursor:pointer" data-a="task">' + ic("tasks") + E(x.tl || taskLabel(x.task)) + "</span>" : "")
       + (x.link ? '<span class="x-pill acc" style="cursor:pointer" data-a="lnk" title="Открыть диалог">' + ic("chat") + E(x.tl || "Открыть диалог") + "</span>" : "") + "</div></div>"
-      + (x.done ? "" : '<button class="del" data-a="ed" title="Изменить текст, день и время">✎</button>') + '<button class="del" data-a="del" title="Удалить">' + ic("trash") + "</button></div>";
+      + (x.done ? "" : '<button class="x-btn ghost" data-a="ed" title="Изменить текст, день и время">Изменить</button>') + '<button class="del" data-a="del" title="Удалить">' + ic("trash") + "</button></div>";
   }
   function saveEdit(x, r) {
     var v = function (f) { return r.querySelector('[data-f="' + f + '"]').value; };
     var t = v("t").trim(); if (!t) { r.querySelector('[data-f="t"]').focus(); return; }
     var nx = { t: t, d: v("d") || iso(today()), tm: v("tm") || "09:00", b: +v("b") || 0, rep: v("rep") };
-    var f = fireAtLocal({ d: nx.d, tm: nx.tm, b: nx.b });
+    var sameTime = nx.d === x.d && nx.tm === x.tm && nx.b === (x.b || 0);
+    var f = sameTime && fireAt(x) > Date.now() ? fireAt(x) : fireAtLocal(nx);
     var btn = r.querySelector('[data-a="save"]'); btn.disabled = true;
     var done = function () { myEdit = 0; paintMy(); X.badge(); toast("Напоминание изменено" + (f && f <= Date.now() ? " — сработает сразу" : "")); tick(); };
     if (x.server) {
@@ -207,7 +249,7 @@
         .then(function () { return myLoad(); }).then(done).catch(function (e) { btn.disabled = false; toast(E(e)); });
       return;
     }
-    x.t = nx.t; x.d = nx.d; x.tm = nx.tm; x.b = nx.b; x.rep = nx.rep; x.fired = false; mySave(); done();
+    x.t = nx.t; x.d = nx.d; x.tm = nx.tm; x.b = nx.b; x.rep = nx.rep; x.fired = false; x.snoozeTo = sameTime && x.snoozeTo > Date.now() ? x.snoozeTo : null; mySave(); done();
   }
   function paintMy() {
     if (window.DS && DS.ownsMy && DS.ownsMy() && !window.__myRem) return;

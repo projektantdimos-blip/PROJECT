@@ -55,6 +55,7 @@ function orgRow(it) {
   tn = taskTone(u);
   var acts = "";
   if (u.step === "a1" || u.step === "a2") acts += '<button class="cmb" data-lead="' + u.id + ':skip" title="Задача не требуется">Не требуется</button><button class="cmb on" data-lead="' + u.id + ':next">Дальше →</button>';
+  acts += DSTaskDates.button(u);
   if (ackMine(u)) acts += '<button class="cmb on" data-tack="' + u.id + '" title="Подтвердить получение задачи">Получено</button>';
   acts += '<button class="cmb" data-tstate="' + u.id + ':done" title="Выполнено">✓</button>';
   if (taskCtl() || taskMine(u)) acts += '<button class="cmb" data-tedit="' + u.id + '" title="Править">✎</button>';
@@ -164,6 +165,7 @@ function olDrawer(t) {
     + '<button class="btn ' + (t.state === "work" ? "primary" : "ghost") + ' sm" data-tstate="' + t.id + ':work">В работу</button>'
     + '<button class="btn ' + (t.state === "wait" ? "primary" : "ghost") + ' sm" data-tstate="' + t.id + ':wait">Ждём ответа</button></div>';
   var ed = taskCtl() || taskMine(t), dl = taskCtl() || taskAuthor(t);
+  acts += DSTaskDates.button(t);
   if (ed || dl) acts += '<div class="olacts">' + (ed ? '<button class="btn ghost sm grow1" data-tedit="' + t.id + '">✎ Изменить или перенести срок</button>' : "") + (dl ? '<button class="btn ghost sm" data-tdel="' + t.id + '" style="color:var(--bad)" title="Удалить задачу">🗑</button>' : "") + "</div>";
   return '<aside class="oldr"><div class="oldh"><button class="x" data-oselx="1" title="Закрыть">✕</button><div class="k"><span class="oltag"><b style="background:' + col[2] + '"></b>' + E(col[1]) + "</span>" + (t.author ? "<span>· от " + E(t.author) + "</span>" : "") + "</div>"
     + "<h2>" + E((t.title || "").replace(/:\s*№.*$/, "")) + '</h2></div><div class="oldb">' + taskFolder(t) + '<dl class="olkv">'
@@ -186,7 +188,7 @@ function screen(emb) {
   var f = S.ov, q = (f.q || "").toLowerCase();
   var tabs = orgOk ? '<div class="seg">' + [["p", "Проектные"], ["o", "Организационные"]].map(function (x) { return '<button data-kb="' + x[0] + '" class="' + (type === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + "</div>" : "";
   var views = '<div class="seg">' + (type === "o" ? [["l", "Список"], ["k", "Канбан"]] : [["k", "Канбан"], ["l", "Список"]]).map(function (x) { return '<button data-' + (type === "o" ? "oview" : "view") + '="' + x[0] + '" class="' + (view === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + "</div>";
-  var btns = '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (type === "p" && fullCtl() ? '<button class="btn ghost" data-new="work" title="Исходные уже есть: задача минует аванс и сбор данных и сразу уходит исполнителю «В проектирование»">' + ic("plus") + "Сразу в проектирование</button>" : "")
+  var btns = '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" data-task-dates>Согласование сроков</button>' + (type === "p" && fullCtl() ? '<button class="btn ghost" data-new="work" title="Исходные уже есть: задача минует аванс и сбор данных и сразу уходит исполнителю «В проектирование»">' + ic("plus") + "Сразу в проектирование</button>" : "")
     + (type === "p" && taskCtl() ? '<button class="btn ghost" data-new="fix" title="Замечания по уже сделанному проекту: задача сразу встаёт на «Корректировку» со сроком">' + ic("plus") + "Сразу на корректировку</button>" : "")
     + '<button class="btn accent" data-ntopen="1">' + ic("plus") + "Новая задача</button></div>";
   var head = '<div class="head"><div><h1>Задачи</h1><p>' + (type === "p" ? "Проекты по стадиям: нажмите на номер, чтобы открыть окно задачи" : "Продажи, операционный менеджер и бухгалтерия — одной цепочкой от обращения до закрытия") + "</p></div>" + btns + "</div>"

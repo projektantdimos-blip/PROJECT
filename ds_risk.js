@@ -447,7 +447,7 @@ function windowHtml(o) {
   var money_ = can("money") && o.amount != null;
   return '<div class="modal-bg" data-bg="1"><div class="modal"><div class="m-head"><div class="row"><h2>№' + E(o.number) + (o.customer ? " · " + E(o.customer) : "") + "</h2>"
     + (o.urgent ? '<span class="pill urg">⚡ Срочно</span>' : "") + (money_ ? payPill(o) : "")
-    + '<button class="x" data-close="1">✕</button></div>' + sysChips(o) + '<div style="color:var(--muted);margin-top:6px">' + E(o.object) + "</div>" + tzLine(o) + taskCallHtml(o) + custChatHtml(o) + stepper(o) + "</div>"
+    + '<button class="x" data-close="1">✕</button></div>' + sysChips(o) + '<div style="color:var(--muted);margin-top:6px">' + E(o.object) + (o.floors ? " · Этажность: " + E(o.floors) : "") + "</div>" + tzLine(o) + taskCallHtml(o) + custChatHtml(o) + stepper(o) + "</div>"
     + '<div class="m-body">' + nx + '<div class="tabs">' + tabs.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + "</div>" + body + "</div></div></div>";
 }
 function formHtml() {
@@ -458,6 +458,7 @@ function formHtml() {
     + '<div class="fld"><label>Номер задачи</label><input id="nfNum" value="' + E(f.number) + '" placeholder="например 432"></div>'
     + '<div class="fld"><label>Заказчик (компания)</label><input id="nfCust" value="' + E(f.customer) + '" list="dsCust"></div><datalist id="dsCust">' + (S.customers || []).map(function (c) { return '<option value="' + E(c.name) + '">'; }).join("") + "</datalist>"
     + '<div class="fld"><label>Объект</label><input id="nfObj" value="' + E(f.object) + '"></div>'
+    + '<div class="fld"><label for="nfFloors">Этажность</label><input id="nfFloors" maxlength="80" value="' + E(f.floors || "") + '"></div>'
     + sysPick(f, "form")
     + '<div class="g2f"><div class="fld"><label>Срок по договору</label><input id="nfDue" type="date" value="' + E(f.due) + '"></div><div class="fld"><label>Сумма, ₽</label><input id="nfSum" type="number" min="0" value="' + E(f.amount) + '"></div></div>'
     + '<div class="fld"><label>Куда поставить</label><div class="seg" style="display:flex">' + [["flow", "По конвейеру"], ["work", "Сразу в проектирование"]].map(function (x) {
@@ -478,6 +479,7 @@ function fixFormHtml(f) {
     + '<div class="g2f"><div class="fld"><label>Номер задачи</label><input id="nfNum" value="' + E(f.number) + '" placeholder="например 432"></div>'
     + '<div class="fld"><label>Заказчик (компания)</label><input id="nfCust" value="' + E(f.customer) + '" list="dsCust"></div></div><datalist id="dsCust">' + (S.customers || []).map(function (c) { return '<option value="' + E(c.name) + '">'; }).join("") + "</datalist>"
     + '<div class="fld"><label>Объект</label><input id="nfObj" value="' + E(f.object) + '"></div>'
+    + '<div class="fld"><label for="nfFloors">Этажность</label><input id="nfFloors" maxlength="80" value="' + E(f.floors || "") + '"></div>'
     + sysPick(f, "form")
     + '<div class="fld"><label>Срок по договору</label><input id="nfDue" type="date" value="' + E(f.due) + '"></div>'
     + '<div class="fld"><label>Замечания заказчика</label><textarea id="nfRemarks" rows="3">' + E(f.remarks || "") + "</textarea></div>"

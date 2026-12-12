@@ -320,7 +320,7 @@
       (group === "arch" || group === "check" ? button("open", "Открыть", r) : button("touch", "Итог звонка", r, "bl")) : "";
     const adv = r.adv_sum ? plain(money(r.adv_sum), "am") + plain(r.adv_paid ? "Оплачен" : paidAdvance ? "Получено " + money(paidAdvance) : "Оплата не поступила", "ps " + (r.adv_paid ? "paid" : "none")) : plain("—");
     const post = r.post_sum ? plain(money(r.post_sum), "am") + plain(r.post_paid ? "Оплачен" : group === "bill" ? "Счёт не выставлен" :
-      group === "late" ? "Просрочено" : r.invoice_date ? "Счёт выставлен" : group === "check" ? "Сверить данные счёта" : "После сдачи работ", "ps " + (r.post_paid ? "paid" : group)) : plain("—");
+      group === "late" ? "Просрочено" : r.invoice_date ? "Счёт выставлен" : group === "check" && !r.invoice_date && !r.due && !r.pay_expect ? "Уточнить дату выставления счёта" : group === "check" ? "Сверить данные счёта" : "После сдачи работ", "ps " + (r.post_paid ? "paid" : group)) : plain("—");
     const stageNote = group === "work" && r.adv_paid ? "Предоплата получена, работа идёт"
       : r.transferred && group === "work" ? "Передано из реестра КП"
       : r.delivered_on ? "Сдано " + shortDate(r.delivered_on) : r.order_stage;

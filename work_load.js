@@ -152,7 +152,7 @@
   function cardInfo(i, state, employee, warnings, latest) {
     var historical = { work: "проектирование", fix: "корректировка" + (i.fixN ? " К" + i.fixN : ""), review: "проверка", handoff: "согласование" };
     var statuses = { work: i.stage, plan: "Запланировано", fix: "Корректировка", approval: "На согласовании", ps: "Пауза · ждём заказчика", done: "Сделано · " + historical[i.hist] };
-    var rows = [["Исполнитель", employee || "Не назначен"], [i.hist === "handoff" ? "Дата передачи" : "Даты работы", i.s || i.e ? dm(i.s) + " — " + dm(i.e) : "Не назначены"]];
+    var rows = [["Заказчик", i.o?.customer || i.customer || "—"], ["Исполнитель", employee || "Не назначен"], [i.hist === "handoff" ? "Дата передачи" : "Даты работы", i.s || i.e ? dm(i.s) + " — " + dm(i.e) : "Не назначены"]];
     if (i.cdue) rows.push(["Срок договора", dm(i.cdue)]);
     rows.push(["Статус", (i.pending ? "Ожидает сохранения · " : "") + (latest || i.calendarStage || statuses[state] || i.stage)]);
     if (i.shifted) {
@@ -170,7 +170,8 @@
     if (warnings && warnings.length) badges += '<div class="wl-popbd late">' + warnings.map(function (warning) { return "<b>" + E(warning) + "</b>"; }).join("") + "</div>";
     var markup = '<header><b>' + E(label(i)) + '</b>' + (i.urgent ? '<span>Срочно</span>' : "") + '</header>'
       + (i.object ? '<div class="wl-card-object">' + E(i.object) + '</div>' : "")
-      + '<dl>' + rows.map(function (r) { return "<dt>" + E(r[0]) + "</dt><dd>" + E(r[1]) + "</dd>"; }).join("") + "</dl>" + badges;
+      + '<dl>' + rows.map(function (r) { return "<dt>" + E(r[0]) + "</dt><dd>" + E(r[1]) + "</dd>"; }).join("") + "</dl>" + badges
+      + '<a target="_blank" rel="noopener" href="#/task/' + i.oid + '">Открыть заказ №' + E(i.number) + '</a>';
     return cardDetails.push({ state: state, markup: markup }) - 1;
   }
   function infoButton() {
@@ -190,6 +191,11 @@
     // У проектировщика список сотрудников строится из активных заказов. Сохраняем строку
     // исполнителя, даже когда его последний заказ уже передали или закрыли.
     var visibleStaff = new Set(ppl.map(function (u) { return u.name; }));
+    all.forEach(function (item) {
+      if (!item.ex || !item.exName || visibleStaff.has(item.exName) || (S.ldSel && !S.ldSel.includes(item.exName))) return;
+      var employee = {id:item.ex, name:item.exName};
+      if (realStaff(employee)) { visibleStaff.add(item.exName); ppl.push(employee); }
+    });
     (S.lh || []).forEach(function (h) {
       if (!h.calendar_stage || !h.who || visibleStaff.has(h.who) || h.calendar_end < days[0] || h.start > days[N - 1]) return;
       var employee = { id: h.user_id, name: h.who };
@@ -211,6 +217,11 @@
     var cntHtml = '<div class="wl-cnt">' + cntItems.map(function (x) {
       return '<div class="wl-ci"><span class="wl-cin ' + x[2] + '">' + x[1] + '</span><span class="wl-cit">' + x[0] + "</span></div>";
     }).join("") + "</div>";
+    if (cntPause) {
+      cntHtml += "<details><summary>Проекты на паузе (" + cntPause + ")</summary>" + all.filter(function (i) { return i.paused; }).map(function (i) {
+        return '<div><a href="#/task/' + Number(i.oid) + '">№' + E(i.number) + '</a> · ' + E(i.object) + ' · ' + E(i.exName || "Без исполнителя") + '</div>';
+      }).join("") + "</details>";
+    }
     var weeks = days.filter(function (_, i) { return i % 7 === 0; });
     var mh = '<div class="wl-h" style="grid-template-columns:' + cols + ";min-width:" + minw + 'px">'
       + miniCalendar(month, td)
@@ -225,13 +236,14 @@
     var rows = ppl.map(function (u) {
       var my = mine(u, all), act = my.filter(function (i) { return !i.paused; }), hist = (S.lh || []).filter(function (h) { return h.user_id === u.id || h.who === u.name; }).filter(function (h) {
         return !my.some(function (i) { return i.oid === h.order_id && i.kind !== "part" && h.end >= i.s; });      // не дублируем текущий план той же задачи
-      }).map(function (h) { return { hist: h.kind, key: "h", oid: h.order_id, number: h.number, object: h.object || "", s: h.start, e: h.end, fixN: h.fix_n, calendarStage: h.calendar_stage, calendarEnd: h.calendar_end }; });
-      var list = hist.concat(my).filter(function (i) { var e = effEnd(i); return e >= days[0] && i.s <= days[N - 1]; }).sort(function (a, b) { return a.s < b.s ? -1 : a.s > b.s ? 1 : 0; });
+      }).map(function (h) { return { hist: h.kind, key: "h", oid: h.order_id, number: h.number, object: h.object || "", s: h.start, e: h.end, fixN: h.fix_n, customer: (S.orders || S.lo || []).find(o => o.id === h.order_id)?.customer, calendarStage: h.calendar_stage, calendarEnd: h.calendar_end }; });
+      var list = hist.concat(my).filter(function (i) { var e = effEnd(i); return e >= days[0] && i.s <= days[N - 1]; }).sort(function (a, b) { return (a.o?.plan_rank || a.oid) - (b.o?.plan_rank || b.oid) || a.s.localeCompare(b.s); });
       var ends = [], segs = "";
       var absences = days.map(function (d) { return offKind(u, d); });
       list.forEach(function (i) {
         var e = effEnd(i), a = idx(i.s, false), b = idx(e, true); if (b < a) a = b = Math.max(0, b);      // целиком в выходные — на пятницу перед ними
-        var l = 0; while (l < ends.length && ends[l] >= a) l++; ends[l] = b;
+        var l = 0; while (l < ends.length && ends[l].some(span => span[0] <= b && span[1] >= a)) l++;
+        (ends[l] || (ends[l] = [])).push([a,b]);
         var stt = i.calendarStage === "На согласовании" ? "approval" : i.paused ? "ps" : i.hist ? "done" : i.kind === "fix" ? "fix" : i.ready || i.s > td ? "plan" : "work";
         var ns = notStarted(i, u);
         var late = !i.hist && !i.paused && i.due && e > i.due && wdBetween(addD(i.due, 1), e) > 0, dI = i.due ? idx(i.due, true) : -1, me = late && dI >= a && dI < b ? dI : b;
@@ -256,11 +268,18 @@
         }
         if (ns) warnings.push("Не взято в работу");
         var card = cardInfo(i, stt, u.name, warnings);
+        if (canMove() && !i.hist && i.kind !== "part") {
+          var projects = list.filter(entry => !entry.hist && entry.kind !== "part");
+          var adjacent = projects[projects.indexOf(i) - 1];
+          var undoSwap = w.undoPriority;
+          if (undoSwap && undoSwap[0] === i.oid) cardDetails[card].markup += '<button type="button" data-wlpriorityundo data-wlswap="' + undoSwap.join(":") + '">Отменить перестановку</button>';
+          if (adjacent) cardDetails[card].markup += '<button type="button" data-wlswap="' + [i.oid, adjacent.oid, i.o.plan_rank || i.oid, adjacent.o.plan_rank || adjacent.oid].join(":") + '">Выше в очереди</button>';
+        }
         var drag = mv && !i.hist && !i.paused ? ' draggable="true" data-wld="' + i.key + '"' : "";
-        var open = ph && canMove() && !i.hist && !i.paused ? 'data-wledit="' + i.key + '"' : openAttr(i.oid);
+        var open = ph && canMove() && !i.hist && !i.paused ? 'data-wledit="' + i.key + '"' : 'tabindex="0" data-wlpreview="1"';
         var startBtn = ns ? '<button type="button" class="wl-start" data-wlstart="' + i.oid + ":" + (i.rid || 0) + '" title="Отметить начало работы">✓ Начато</button>' : "";
         segs += '<div class="wlb ' + (stt === "approval" ? "wl-approval" : stt) + (i.calendarStage ? " wl-handoff" : "") + (hot ? " hot" : "") + (late && me === b ? " late" : "") + (i.pending ? " pend" : "") + (i.urgent && !i.hist ? " urg" : "") + (i.shifted ? " shf" : "") + (warnings.length ? " ns" : "") + '"' + drag + " " + open
-          + ' style="grid-column:' + (a + 2) + "/" + (me + 3) + ";grid-row:" + (l + 1) + '" data-wlcard="' + card + '"><b><span class="wlb-num">' + E(ttl) + '</span>' + (i.hist && stt !== "approval" ? "" : '<span class="wlb-object">' + E(i.object) + '</span>') + "</b>" + (stt === "approval" ? "<small>На согласовании</small>" : i.hist ? "" : "<small>" + l2 + "</small>")
+          + ' style="grid-column:' + (a + 2) + "/" + (me + 3) + ";grid-row:" + (l + 1) + '" data-wlcard="' + card + '"><b><span class="wlb-num">' + E(ttl) + '</span>' + (i.hist && stt !== "approval" ? "" : '<span class="wlb-object">' + E([i.o?.customer || i.customer, i.object].filter(Boolean).join(' · ')) + '</span>') + "</b>" + (stt === "approval" ? "<small>На согласовании</small>" : i.hist ? "" : "<small>" + l2 + "</small>")
           + (warnings.length ? '<button type="button" class="wl-bd ns" data-wlinfo aria-expanded="false" aria-label="' + E(warnings.join(". ")) + '" data-wltip="' + E(warnings.join("\n")) + '"></button>' : "")
           + (i.shifted ? '<span class="wl-bd shf" data-wlinfo="1" data-wltip="' + E(shfTip) + '"></span>' : "")
           + infoButton() + startBtn + "</div>";
@@ -305,7 +324,7 @@
         var b = best(i), sub = (i.kind === "part" ? "раздел " + i.sys + " · " : "") + (i.ex ? E(i.exName) + ", без дат" : i.cdue ? "до " + dm(i.cdue) : "без срока");
         var card = cardInfo(i, i.kind === "fix" ? "fix" : "plan", i.exName, null, "Ждёт распределения" + (b ? " · " + b[0] + " свободен с " + dm(b[1]) : ""));
         var act2 = mv ? ' draggable="true" data-wld="' + i.key + '" data-wledit="' + i.key + '"' : canMove() ? ' data-wledit="' + i.key + '"' : " " + openAttr(i.oid);
-        return '<div class="wl-chip' + (i.kind === "fix" ? " fix" : i.kind === "part" ? " part" : "") + (i.urgent ? " urg" : "") + '"' + act2 + ' data-wlcard="' + card + '">' + (mv ? '<span class="wl-grip">⋮⋮</span>' : "") + "<b>" + E(label(i)) + "</b><small>" + sub + "</small>" + infoButton() + "</div>";
+        return '<div class="wl-chip' + (i.kind === "fix" ? " fix" : i.kind === "part" ? " part" : "") + (i.urgent ? " urg" : "") + '"' + act2 + ' data-wlcard="' + card + '">' + (mv ? '<span class="wl-grip">⋮⋮</span>' : "") + "<b>" + E(label(i)) + "</b><small>" + (i.o?.customer ? E(i.o.customer) + " · " : "") + sub + "</small>" + infoButton() + "</div>";
       }).join("") + (tray.length ? "" : '<span class="wl-empty">всё распределено ✓</span>') + "</div>";
     var opts = !ph || p === "owner" || p === "ops" || p === "design" ? '<details class="wl-options"' + (w.options ? " open" : "") + '><summary>Настройки</summary><div>'
       + (p === "owner" || p === "design" ? '<button class="btn ghost sm" data-wloffv="1">' + (w.offv && w.offv.open ? "Скрыть выходные" : "Выходные по неделям") + "</button>" : "")
@@ -373,7 +392,7 @@
       : i.ready ? "Исполнитель получит уведомление «Вам поставлена задача №" + E(i.number) + "», стадия станет «В проектировании»."
       : i.kind === "fix" ? "Даты — сроки корректировки К" + (i.fixN || "") + "; стадия останется прежней." : "Изменятся исполнитель и сроки плана; стадия останется прежней.";
     return '<div class="ds"><div class="modal-bg" style="align-items:center;justify-content:center;padding:16px"><div class="modal" style="width:min(520px,100%);height:auto;max-height:92vh;border-radius:20px">'
-      + '<div class="m-head"><div class="row"><div><h2 style="font-size:1.2rem">Назначить сроки · ' + E(label(i)) + '</h2><div style="color:var(--muted);font-size:.86rem">' + E(i.object) + (i.cdue ? " · срок договора " + dm(i.cdue) : "") + '</div></div><button class="x" data-wlx="1">✕</button></div></div><div class="m-body">'
+      + '<div class="m-head"><div class="row"><div><h2 style="font-size:1.2rem">Назначить сроки · ' + E(label(i)) + '</h2><div style="color:var(--muted);font-size:.86rem">' + E([i.o?.customer, i.object].filter(Boolean).join(' · ')) + (i.cdue ? " · срок договора " + dm(i.cdue) : "") + '</div></div><button class="x" data-wlx="1">✕</button></div></div><div class="m-body">'
       + '<div class="fld"><label>Исполнитель' + (i.kind === "part" ? " раздела" : "") + '</label><select id="wl-who"><option value="0">— не назначен —</option>' + ppl.map(function (u) { return '<option value="' + u.id + '"' + (u.id === ex0 ? " selected" : "") + ">" + E(u.name) + "</option>"; }).join("") + "</select></div>"
       + '<div class="g2f"><div class="fld"><label>' + (i.kind === "fix" ? "Начало корректировки" : "Начало работ") + '</label><input id="wl-s" type="date" value="' + E(s0) + '"' + (s0 >= td ? ' min="' + td + '"' : "") + "></div>"
       + '<div class="fld"><label>' + (i.kind === "fix" ? "Срок корректировки" : "Срок сдачи") + '</label><input id="wl-e" type="date" value="' + E(e0) + '" min="' + td + '"></div></div>'
@@ -401,9 +420,10 @@
     return x.load().then(x.paint, function (e) { x.toast(String(e)); x.paint(); });
   }
   function commit(keep) {
-    var w = st(), pd = w.pend; if (!pd || pd.sent) return Promise.resolve();
+    var w = st(), pd = w.pend; if (!pd) return Promise.resolve();
+    if (pd.sent) return pd.request;
     pd.sent = true; clearTimeout(pd.timer); snack(null);
-    return send(pd, keep === true).then(function () { jClear(); if (w.pend === pd) w.pend = null; return reload(); }, function (e) {
+    return pd.request = send(pd, keep === true).then(function () { jClear(); if (w.pend === pd) w.pend = null; return reload(); }, function (e) {
       jClear(); if (w.pend === pd) w.pend = null; X().toast("Не сохранено: " + String(e && e.message || e)); return reload();
     });
   }
@@ -416,7 +436,8 @@
       snack(label(pd.item) + who + ": " + hint(pd.item, pd.s, pd.e) + (pd.start && pd.item.ready ? " · станет «В проектировании»" : ""), pd.item.due && pd.e > pd.item.due);
       rerender();
     };
-    if (w.pend && !w.pend.sent) commit().then(go); else go();
+    function next() { if (w.pend) commit().then(next); else go(); }
+    next();
   }
   function undo() { var w = st(), pd = w.pend; if (!pd || pd.sent) return; clearTimeout(pd.timer); w.pend = null; jClear(); snack(null); rerender(); X().toast("Отменено"); }
   /* Запасной путь: страницу убили без событий выгрузки (телефон выгрузил вкладку, сбой браузера) — отложенное записано в localStorage.
@@ -445,7 +466,7 @@
     var el = document.getElementById("wlSnack");
     if (!text) { if (el) el.className = "wl-snack"; return; }
     if (!el) { el = document.createElement("div"); el.id = "wlSnack"; document.body.appendChild(el); }
-    el.innerHTML = '<span class="wl-snt' + (bad ? " bad" : "") + '">' + E(text) + '</span><button type="button" data-wlundo="1">Отменить</button><i style="animation-duration:' + UNDO_MS + 'ms"></i>';
+    el.innerHTML = '<span class="wl-snt' + (bad ? " bad" : "") + '">' + E(text) + '</span><button type="button" data-wlundo="1">Ошибочное передвижение · отменить</button><i style="animation-duration:' + UNDO_MS + 'ms"></i>';
     el.className = "wl-snack"; void el.offsetWidth; el.className = "wl-snack on";
   }
 
@@ -541,7 +562,19 @@
     if (activeCard && !activeCard.pinned && cardAt(e.target) === activeCard.anchor && !activeCard.anchor.contains(e.relatedTarget)) closeCard();
   });
   document.addEventListener("click", function (e) {
+    var swap = e.target.closest && e.target.closest("[data-wlswap]");
+    if (swap) {
+      var [oid, other, rank, otherRank] = swap.dataset.wlswap.split(":").map(Number);
+      swap.disabled = true;
+      X().api("/reports/design2/plan", {oid:oid, swap_with:other, rank:rank, other_rank:otherRank}).then(function () { st().undoPriority = swap.hasAttribute("data-wlpriorityundo") ? null : [oid,other,otherRank,rank]; closeCard(); return reload(); }).catch(function (err) { swap.disabled = false; X().toast(String(err)); });
+      return;
+    }
     var button = e.target.closest && e.target.closest("#cal-app [data-wlinfo]");
+    var preview = e.target.closest && e.target.closest("[data-wlpreview]");
+    if (preview && !button && !e.target.closest("button")) {
+      showCard(preview, true);
+      return;
+    }
     if (button) {
       e.stopPropagation();
       bdTip(false);
@@ -661,7 +694,7 @@
       o.rows = null; offLoad(); return rerender();
     }
     if (d.wlx) { w.edit = null; w.editErr = ""; w.editDraft = null; return rerender(); }
-    if (d.wlopen) { w.edit = null; w.editErr = ""; rerender(); var a = document.createElement("button"); a.setAttribute("data-open", d.wlopen); a.style.display = "none"; document.getElementById("cal-app").appendChild(a); a.click(); a.remove(); return; }
+    if (d.wlopen) { window.open("#/task/" + encodeURIComponent(d.wlopen), "_blank", "noopener"); return; }
     if (d.wledit) { if (!canMove()) return; e.stopPropagation(); w.edit = d.wledit; w.editErr = ""; w.editDraft = null; return rerender(); }
     if (d.wlstart) {
       e.stopPropagation();
@@ -693,6 +726,7 @@
     if (t.matches && t.matches("#cal-app .wl-options")) st().options = t.open;
   }, true);
   document.addEventListener("keydown", function (e) {
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-wlpreview]")) { e.preventDefault(); showCard(e.target, true); return; }
     if (e.key !== "Escape") return;
     if (closeCard()) return;
     if (window.DS && DS.ldCtx && X().S.wl && X().S.wl.full) { X().S.wl.full = false; rerender(); after(); }

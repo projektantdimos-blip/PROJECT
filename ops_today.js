@@ -1,5 +1,5 @@
 'use strict';
-var TODAY,WEEK,T0,NOWM,TZ=[],QS=[],COR=[],MY=[],FWD=[],INC=[],MSG=[],DONE=[],MV={},ED=null,MYF='all',movesToday=0;
+var TODAY,WEEK,T0,NOWM,TZ=[],QS=[],COR=[],MY=[],FWD=[],INC=[],MSG=[],DONE=[],MV={},ED=null,MYF='all',myDay='',movesToday=0;
 var URL_TZ='./index.html#/tz-registry',CORREG={};
 const $=id=>document.getElementById(id);
 const preview=window.opsPreview;
@@ -60,12 +60,12 @@ for(const event of ['scroll','focusout','mouseleave'])document.addEventListener(
 function msg(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(msg.timer);msg.timer=setTimeout(()=>$('toast').hidden=true,5000);}
 let loadSequence=0;
 function canRefresh(){
-  return !document.hidden&&!busy&&!ED&&!document.querySelector('dialog[open]')&&!$('ovl').children.length;
+  return !document.hidden&&!busy&&!ED&&!document.querySelector('#myTaskEdit,dialog[open]')&&!$('ovl').children.length;
 }
 async function load(background=false){
   const seq=++loadSequence;
   try{
-    const snapshot=preview||await api('/today/ops');
+    const snapshot=preview||await api('/today/ops'+(myDay?'?mine_day='+encodeURIComponent(myDay):''));
     if(seq===loadSequence&&(!background||canRefresh()))paint(snapshot);
   }catch(e){
     if(seq===loadSequence&&!background)$('view').textContent='Не удалось загрузить окно: '+e.message;
@@ -152,6 +152,7 @@ async function change(body){
   if(preview){msg('Предпросмотр на снимке CRM. Запись отключена.');return;}
   await queueAction('/today/ops/action',body,body.result||body.text||body.title||'Действие принято');
 }
+document.addEventListener('change',e=>{if(e.target.id==='myDay'){myDay=e.target.value;load();}});
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b||busy)return;const a=b.dataset;
  try{
@@ -177,9 +178,51 @@ document.addEventListener('click',async e=>{
    if(preview){msg('Предпросмотр на снимке CRM. Запись отключена.');return;}
    await queueAction('/tasks/'+Number(a.qreply)+'/reply',{text:v.text},'Ответ коллеге');
  },'Отправить ответ',questionContext(q));}
+ if(b.id==='opsTaskDates'){if(!preview)parent.DSTaskDates.open();return;}
+ if(a.mydate){
+   const task=MY.find(x=>x.id===Number(a.mydate));
+   if (task.from === "сама") {
+     document.getElementById("myTaskEdit")?.remove();
+     const form = document.createElement("form");
+     form.id = "myTaskEdit";
+     form.style.cssText = "padding:14px;background:#f5f8fc;display:grid;gap:10px";
+     form.innerHTML = '<b>Редактирование своей задачи</b><div class="pair">'
+       + field("title","Название задачи","text",[],task.t,true)
+       + field("task_day","Срок задачи","date",[],task.sd||"",false)
+       + '</div><div><button type="submit" class="b gr">Сохранить</button> <button type="button" class="b" data-close-editor>Отмена</button></div><div role="alert"></div>';
+     form.elements.title.maxLength = 200;
+     b.closest(".my2").after(form);
+     form.querySelector("[data-close-editor]").onclick = () => { form.remove(); b.focus(); };
+     form.onsubmit = async ev => {
+       ev.preventDefault();
+       const title = form.elements.title.value.trim(), due = form.elements.task_day.value;
+       if (!title) { form.elements.title.focus(); return; }
+       const controls = Array.from(form.querySelectorAll("button,input"));
+       controls.forEach(el => el.disabled = true);
+       try {
+         if (preview) throw Error("Запись отключена в предпросмотре");
+         await api("/tasks/"+task.id+"/edit",{title,due});
+         if (myDay) myDay=due;
+         await load();
+       } catch (error) {
+         form.querySelector('[role="alert"]').textContent = String(error.message || error);
+         controls.forEach(el => el.disabled = false);
+       }
+     };
+     form.elements.title.focus(); return;
+   }
+   dialog("Изменить срок задачи",field("task_day","Новая дата","date",[],task.sd||myDay||T0,true),async v=>{
+     if(preview)throw Error("Запись отключена в предпросмотре");
+     await api("/tasks/"+task.id+"/edit",{due:v.task_day});
+     if(myDay)myDay=v.task_day;
+     await load();
+   },"Сохранить",task.t);
+   return;
+ }
+ if(b.id==="myAllDays"){myDay="";load();return;}
  if(a.myf){MYF=a.myf;paint(data);return;}
  if(a.goto){parent.location.hash='#/tz-registry';return;}
- if(b.id==='addmy'||b.id==='addmy2')dialog('Новая задача',field('title','Что сделать *','text',[],'',true,'Например: обновить реестр ТЗ')+'<div class="pair">'+field('due','Срок','date',[],T0,false)+field('requested_by','Кто поставил','',["сама",...new Set(data.people.map(u=>u.name))])+'</div>',v=>change({action:'mine',...v}),'Добавить','Попадёт в блок «Мои задачи». Если задачу поставил коллега, выберите кто.');
+ if(b.id==='addmy'||b.id==='addmy2')dialog('Новая задача',field('title','Что сделать *','text',[],'',true,'Например: обновить реестр ТЗ')+'<div class="pair">'+field('task_day','Срок','date',[],myDay||T0,true)+field('requested_by','Кто поставил','',["сама",...new Set(data.people.map(u=>u.name))])+'</div>',v=>change({action:'mine',title:v.title,due:v.task_day,requested_by:v.requested_by}),'Добавить','Попадёт в блок «Мои задачи». Если задачу поставил коллега, выберите кто.');
  if(a.my){
    const t=MY.find(x=>x.id===+a.my);
    if(t.dispatch&&!t.ok){

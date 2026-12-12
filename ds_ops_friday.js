@@ -1177,19 +1177,19 @@
       + '<span class="p">на паузе <strong>' + pause.length + '</strong></span><span class="bt">выездов <strong>' + visitsN + '</strong></span>';
     var cards = '<div class="t3">'
       + cardK("", wk.created_n, "Пришло из продаж", ["Проект", "Заказчик", "Вид работы"],
-              wk.came.slice(0, 6).map(function (o) { return [o.number, o.customer, o.works]; }),
+              wk.came.map(function (o) { return [o.number, o.customer, o.works]; }),
               "Прошлая неделя: <b>" + (wk.prev_created || 0) + "</b>")
       + cardK("k-g", wk.ready_n, "Передано в проектирование", ["Проект", "Заказчик", "Вид работы"],
-              wk.passed.slice(0, 6).map(function (o) { return [o.number, o.customer, o.works]; }),
+              wk.passed.map(function (o) { return [o.number, o.customer, o.works]; }),
               "Из переданных вернули: <b>" + wk.returned + "</b>")
       + cardK("k-y c4", filling.length, 'В заполнении <small class="nm1">в норме, до 5 р.д.</small>', ["Проект", "Заказчик", "Срок", "Вид работы"],
-              filling.slice(0, 6).map(function (o) { return [o.number, o.customer, "§w1:" + o.days + " р.д.", o.works]; }),
+              filling.map(function (o) { return [o.number, o.customer, "§w1:" + o.days + " р.д.", o.works]; }),
               "Сегодня последний день: <b>" + filling.filter(function (o) { return o.days >= 5; }).length + "</b>")
       + "</div>";
     var actTbl = action.length || pause.length
       ? '<div class="tw"><div class="tb tb1" style="min-width:1200px;--c:118px 106px 72px 100px 94px 100px 1fr 1fr 1fr 116px"><div class="tr cap">' + th("Проект") + th("Кто заполняет ТЗ") + th("Вид работы") + th("На сборе ТЗ с") + th("Сколько дней") + th("Последний контакт") + th("Что тормозит", true) + th("Что уже сделала", true) + th("Следующий шаг", true) + th("Срок шага", true) + '</div>'
-        + (action.length ? '<div class="sepr sb2">Требуют действия <span>(6–10 р.д.)</span></div>' + action.map(function (o) { return collectRow(o, false); }).join("") : "")
-        + '<div class="sepr sb2">На паузе <span>(11 р.д. и больше)</span></div>' + (pause.length ? pause.map(function (o) { return collectRow(o, true); }).join("") : '<div class="note" style="padding:10px 12px;font-weight:400;text-transform:none;letter-spacing:0">Пауз нет</div>')
+        + (action.length ? '<div class="sepr sb2">Требуют действия <span>(больше 5 р.д.)</span></div>' + action.map(function (o) { return collectRow(o, false); }).join("") : "")
+        + '<div class="sepr sb2">На паузе <span>(по стадии заказа)</span></div>' + (pause.length ? pause.map(function (o) { return collectRow(o, true); }).join("") : '<div class="note" style="padding:10px 12px;font-weight:400;text-transform:none;letter-spacing:0">Пауз нет</div>')
         + "</div></div>"
       : '<div class="note">Все ТЗ в норме (до 5 рабочих дней) — действия не требуются</div>';
     /* выезды */

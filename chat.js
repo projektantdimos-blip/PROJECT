@@ -266,7 +266,8 @@
 
   function build() {
     root.innerHTML =
-      '<header class="top"><div class="brand"><div><h1 id="chatTitle">Мессенджеры</h1><p id="chatSub">Telegram и MAX — с привязкой к заказчикам и задачам</p></div></div></header>' +
+      '<header class="top"><div class="brand"><div><h1 id="chatTitle">Мессенджеры</h1><p id="chatSub">Telegram и MAX — с привязкой к заказчикам и задачам</p></div></div>'
+      + '<div style="margin-left:auto;flex:none">' + (typeof window.DSCalls?.dialerBtn === "function" ? DSCalls.dialerBtn() : "") + '</div></header>' +
       '<div id="chatBanner"></div>' +
       '<div class="chat-wrap" id="chatWrap">' +
         '<aside class="chat-list"><div class="chat-tools"><button type="button" id="chatNew" class="chat-new">＋ Новое сообщение</button><div class="chat-box" id="chatBox"></div>' +
@@ -1126,20 +1127,23 @@
     }, function (e) { if (e !== "NOCFG") setErr(String(e)); });
   }
 
+  var messagesRequest = 0, appliedMessagesRequest = 0;
   function loadMessages(keepScroll) {
-    var id = st.sel; if (!id) return Promise.resolve();
+    var id = st.sel, request = ++messagesRequest; if (!id) return Promise.resolve();
     return api("/api/threads/" + encodeURIComponent(id) + "/messages").then(function (list) {
-      if (id !== st.sel) return;
+      if (id !== st.sel || request < appliedMessagesRequest) return;
+      appliedMessagesRequest = request;
       var sig = function (a) { return a.map(function (m) { return m.id + ":" + (m.edited || 0); }).join(","); };      // новые, удалённые и исправленные сообщения
       var changed = sig(list) !== sig(st.msgs);
       st.msgs = list;
       if (changed || !keepScroll) renderThread(keepScroll);
-    }, function (e) { setErr(String(e)); });
+    }, function (e) { if (id === st.sel && request === messagesRequest) setErr(String(e)); });
   }
 
   function openThread(id) {
     if (st.reply && st.reply.tid !== id) stopReply();
     if (st.edit) stopEdit(true);
+    appliedMessagesRequest = ++messagesRequest;
     st.sel = id; st.msgs = []; st.mopen = {}; st.mfull = {}; st.mall = false;
     renderThreads(); renderThread();
     loadMessages(false).then(function () { if (!(window.MPBD && MPBD.wantsFocus && MPBD.wantsFocus(id))) el.text.focus(); });      // открыт поиск привязки — курсор остаётся в нём
@@ -1235,6 +1239,7 @@
         mail.subject = m.subj.trim();
       } else mail.topic = m.topic;
     }
+    var sentKp = st.draftKp, sentReply = st.reply;
     st.sending = true; el.send.disabled = true; el.send.textContent = "Отправка…";
     var job = fs.length
       ? uploadAll(fs, function (p) { el.send.textContent = "Загрузка " + p + "%"; }).then(function (toks) {
@@ -1243,10 +1248,12 @@
         })
       : api("/api/threads/" + encodeURIComponent(t.id) + "/send", { method: "POST", body: Object.assign({ text: text }, mail, st.reply && st.reply.tid === t.id ? { reply_id: st.reply.id } : {}) });
     job.then(function (r) {
-      el.text.value = ""; if (el.grow) el.grow(); setErr(""); st.files = []; showFileBar(); stopReply();
-      if (mail.subject) st.mail = { tid: t.id, topic: mail.subject, subj: "", isNew: false };     // новая тема ушла — дальше отвечаем в неё
-      if (st.draftKp) {                              // КП ушло заказчику: статус «КП отправлено» и дата общения
-        var kid = st.draftKp; st.draftKp = 0;
+      if (st.sel === t.id && el.text.value.trim() === text) { el.text.value = ""; if (el.grow) el.grow(); }
+      setErr(""); st.files = st.files.filter(function (file) { return fs.indexOf(file) < 0; }); showFileBar();
+      if (st.reply === sentReply) stopReply();
+      if (st.sel === t.id && mail.subject) st.mail = { tid: t.id, topic: mail.subject, subj: "", isNew: false };     // новая тема ушла — дальше отвечаем в неё
+      if (sentKp) {                              // КП ушло заказчику: статус «КП отправлено» и дата общения
+        var kid = sentKp; if (st.draftKp === kid) st.draftKp = 0;
         api("/api/ds/kp/" + kid + "/status", { method: "POST", body: { status: "КП отправлено" } }).then(null, function () {});
       }
       if (r && r.file === false) setErr("Файл не передан — ушёл только текст. Отправьте файл ещё раз или по почте.");
