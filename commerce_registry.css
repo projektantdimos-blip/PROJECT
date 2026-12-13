@@ -323,3 +323,165 @@ span.prob-select{display:flex;align-items:center;justify-content:center}
 #rgModal .rg-edit-grid input[type=number]{text-align:right}
 #rgModal .mb textarea{width:100%;resize:vertical}
 @media(max-width:600px){#rgModal .rg-edit-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* «Ночной синий». Тема приходит из оболочки CRM, общая сетка реестров сохранена. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #081223;
+  --card: #101f36;
+  --ink: #f4f8ff;
+  --ink2: #d5e5fa;
+  --mute: #acbed9;
+  --line: #263c59;
+  --line2: #365170;
+  --zebra: #132640;
+  --blue: #71b4ff;
+  --green: #5ae7bb;
+  --red: #ff939e;
+  --violet: #c5adff;
+  --gold: #ffcd79;
+  --link: #85cbff;
+  --field: #0a192d;
+  --panel: #11243d;
+  --hover: #1a3453;
+  --deep: #071933;
+  --tone: var(--link);
+}
+html[data-theme="dark"] :is(button,input,textarea,select):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+html[data-theme="dark"] ::placeholder {color:var(--mute);opacity:1}
+html[data-theme="dark"] :is(.intro,.per) {
+  background:transparent;
+  border:0;
+  padding:0;
+  color:var(--mute);
+}
+html[data-theme="dark"] :is(.top .sub,.foot,.rg-payment-detail) {color:var(--mute)}
+html[data-theme="dark"] :is(.b,.x,.nb,.rg-call,.ft,.rg-quick-on) {
+  background:var(--panel);
+  border-color:var(--line2);
+  color:var(--ink2);
+}
+html[data-theme="dark"] .filters .ft {
+  background:var(--panel)!important;
+  color:var(--ink2)!important;
+  border-color:var(--line);
+  box-shadow:none;
+}
+html[data-theme="dark"] .ft:is([data-value="late"],[data-value="noprob"]):not(.on) {color:var(--red)!important}
+html[data-theme="dark"] :is(.filters .ft.on,.b.p,.mf .b.bl) {
+  background:var(--blue)!important;
+  border-color:var(--blue);
+  color:var(--deep)!important;
+}
+html[data-theme="dark"] :is(input,textarea,select,.manager-note,.rg-touch-form :is(input,select,textarea)) {
+  background:var(--field);
+  color:var(--ink);
+  border:1px solid var(--line2);
+  border-radius:7px;
+}
+html[data-theme="dark"] .per :is(input,select) {background:var(--card)}
+html[data-theme="dark"] :is(.b,.ft,.x,.rg-call,select):not(:disabled):hover {border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+html[data-theme="dark"] .kpi {
+  --tone:var(--link);
+  background:linear-gradient(112deg,color-mix(in srgb,var(--tone) 19%,var(--panel)),color-mix(in srgb,var(--tone) 5%,var(--panel)))!important;
+  border:1px solid color-mix(in srgb,var(--tone) 32%,var(--panel));
+  border-radius:14px;
+  padding:14px 16px;
+  display:grid;
+  grid-template-columns:1fr auto;
+  align-content:center;
+  gap:6px;
+  box-shadow:none;
+}
+html[data-theme="dark"] .kpi:nth-child(2) {--tone:var(--blue)}
+html[data-theme="dark"] .kpi:nth-child(3) {--tone:var(--green)}
+html[data-theme="dark"] :is(.kpi:nth-child(4),.payment-preview .kpi:first-child) {--tone:var(--violet)}
+html[data-theme="dark"] .payment-preview .kpi:nth-child(2) {--tone:var(--red)}
+html[data-theme="dark"] .kpi .lb {color:var(--tone);font-size:13px;font-weight:650;align-self:center}
+html[data-theme="dark"] .kpi b {grid-column:1/-1;color:var(--ink);font-size:clamp(20px,1.8vw,30px);letter-spacing:-.03em;line-height:1.3}
+html[data-theme="dark"] .kpi .ds {grid-column:1/-1;color:var(--ink2);font-size:12px;font-weight:500;opacity:1}
+html[data-theme="dark"] .kpi .gl {
+  grid-area:1/2;
+  color:var(--tone);
+  background:color-mix(in srgb,var(--tone) 12%,transparent);
+  padding:3px 7px;
+  gap:5px;
+  border:0;
+  border-radius:6px;
+  font-size:12px;
+}
+html[data-theme="dark"] .kpi .gl strong {font-size:13px}
+html[data-theme="dark"] .kpi:nth-child(4) .gl {grid-area:3/1/4/-1;justify-self:start;padding:0;background:transparent}
+html[data-theme="dark"] .kpi:nth-child(4) .ds {display:none}
+html[data-theme="dark"] .kpi:nth-child(4) b {font-size:clamp(18px,1.58vw,26px)}
+html[data-theme="dark"] .card {border:1px solid var(--line2);box-shadow:none}
+html[data-theme="dark"] .tr {border-bottom:1px solid var(--line);border-left:4px solid transparent}
+html[data-theme="dark"] .tr.hd {background:var(--line);color:var(--ink2)}
+html[data-theme="dark"] .tr[data-registry-row]:hover {background:var(--hover)}
+html[data-theme="dark"] .grp {--tone:var(--link);border-left-color:var(--tone)}
+html[data-theme="dark"] .grp.r {--tone:var(--red)}
+html[data-theme="dark"] .grp:is(.w,.p),html[data-theme="dark"] .pyt .grp.r:has(+ .tr .ps.bill) {--tone:var(--gold)}
+html[data-theme="dark"] .grp.v {--tone:var(--violet)}
+html[data-theme="dark"] .grp.g {--tone:var(--green)}
+html[data-theme="dark"] :is(.tr.grp,.tr.grp .gl) {
+  background:color-mix(in srgb,var(--tone) 16%,var(--card))!important;
+  color:var(--tone)!important;
+}
+html[data-theme="dark"] .grp>.c {border:0}
+html[data-theme="dark"] .grp .gl {left:4px;letter-spacing:0}
+html[data-theme="dark"] .grp .gl small {color:var(--ink2);font-weight:500}
+html[data-theme="dark"] .tr.flash {animation-name:rg-flash-dark}
+@keyframes rg-flash-dark {from{background:#365784}}
+html[data-theme="dark"] :is(.nm.lk,.inl,.inl .pen) {color:var(--link);opacity:1}
+html[data-theme="dark"] .tr .c.l .inl {color:var(--ink2);text-align:left;align-items:flex-start}
+html[data-theme="dark"] .inl:is(:hover,:focus-visible) {background:var(--hover);border-color:var(--blue)}
+html[data-theme="dark"] .tr .c .rg-status-entry {border-color:transparent}
+html[data-theme="dark"] :is(.chip,.pr,.ps,.prob-select,.b.rfo,.rg-call,.acts .b.bl,.acts .b.inv,.acts .b[data-transfer]) {
+  color:var(--tone);
+  background:color-mix(in srgb,var(--tone) 11%,var(--card));
+  border-color:color-mix(in srgb,var(--tone) 35%,var(--card));
+}
+html[data-theme="dark"] :is(.rg-advance,.ps.bill,.prob-select.v2) {--tone:var(--gold)}
+html[data-theme="dark"] :is(.pr.late,.ps.late,.rg-refused,.prob-select.v1,.b.rfo) {--tone:var(--red)}
+html[data-theme="dark"] :is(.pr.ok,.ps.paid,.prob-select.v3,.rg-call) {--tone:var(--green)}
+html[data-theme="dark"] .ps.wait {--tone:var(--violet)}
+html[data-theme="dark"] :is(.prob-select.need,.ps.work) {--tone:var(--mute)}
+html[data-theme="dark"] .prob-select option {background:var(--panel);color:var(--ink)}
+html[data-theme="dark"] .tr .c .ps {background:transparent}
+html[data-theme="dark"] .pd.ok {color:var(--green)}
+html[data-theme="dark"] :is(.pd.late,.rg-error,.sto.r,.rg-date-late) {color:var(--red)}
+html[data-theme="dark"] .spl i:first-child {background:var(--green)!important}
+html[data-theme="dark"] .spl i:last-child {background:var(--gold)!important}
+html[data-theme="dark"] .tr .c .spl {height:4px}
+html[data-theme="dark"] .pyt .tr.r:has(.ps.late) .rg-payment-detail+.sb {color:var(--red)}
+html[data-theme="dark"] .rg-quick-dates .b.rg-quick-on {background:var(--hover);border-color:var(--blue)}
+html[data-theme="dark"] #rgModal {color:var(--ink);background:var(--card);border-color:var(--line2)}
+html[data-theme="dark"] #rgModal::backdrop {background:#020916ad}
+html[data-theme="dark"] :is(.mh,.mf,.rg-undo-bar,.rg-tooltip) {
+  color:var(--ink);
+  border-color:var(--line2);
+  background:var(--hover);
+}
+html[data-theme="dark"] #rgModal .mb :is(input,textarea,select) {padding:8px 10px}
+html[data-theme="dark"] .rg-tooltip b {color:var(--gold)}
+html[data-theme="dark"] .rg-undo-bar button {border-color:var(--link)}
+@media(min-width:1250px) {
+  html[data-theme="dark"] .wrap {padding:20px;gap:14px}
+  html[data-theme="dark"] .tr>.c {padding:10px 6px;gap:4px}
+  html[data-theme="dark"] .tr .c :is(.nm,.am,.pd,.kp,.dt) {font-size:13px}
+  html[data-theme="dark"] .tr .c :is(.ob,.sb,.pr,.ps,.wk,.rg-payment-detail,.inl,.chip,.manager-note,.b) {font-size:11.5px}
+  html[data-theme="dark"] :is(.ft,.per input,.per select,.per .b,.tr.hd>.c,.grp .gl small,.top .sub,.intro) {font-size:12px}
+  html[data-theme="dark"] .tr>.c.acts {flex-flow:row wrap!important;align-content:center}
+}
+@media(max-width:1000px) {
+  html[data-theme="dark"] .g4 {grid-template-columns:repeat(2,minmax(0,1fr))}
+  html[data-theme="dark"] .payment-preview .g4 {grid-template-columns:repeat(3,minmax(0,1fr))}
+  html[data-theme="dark"] .kpi {padding:11px}
+}
+@media(max-width:700px) {
+  html[data-theme="dark"] .g4,html[data-theme="dark"] .payment-preview .g4 {grid-template-columns:1fr}
+  html[data-theme="dark"] .grp .gl small {display:none}
+}

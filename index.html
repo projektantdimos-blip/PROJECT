@@ -576,7 +576,7 @@ function globalRouter(){
   } else if (dsPosition() && window.DS && registry.dataset.view !== frameKey) {
     var frame = document.createElement("iframe");
     frame.title = view === "kp" ? "Реестр КП" : "Реестр оплат";
-    frame.src = "commerce_registry.html?v=20261212payments&view=" + view + (target ? "&target=" + target.replace("/", "%2F") : "");
+    frame.src = "commerce_registry.html?v=20261213navy&view=" + view + (target ? "&target=" + target.replace("/", "%2F") : "");
     frame.style.cssText = "display:block;border:0;width:100%;height:100dvh";
     registry.dataset.view = frameKey;
     registry.replaceChildren(frame);
@@ -756,6 +756,9 @@ globalRouter();
   try { t = localStorage.getItem(KEY) || ((window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light"); } catch(e){}
   function apply(){
     document.documentElement.setAttribute("data-theme", t);
+    var frame = document.querySelector("#commerce-registry-app iframe");
+    var root = frame && frame.contentDocument && frame.contentDocument.documentElement;
+    if (root) root.setAttribute("data-theme", t);
     document.getElementById("themeBtn").innerHTML = icon(t === "dark" ? "sun" : "moon");
     var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "dark" ? "#071426" : "#1f5c99");
   }
