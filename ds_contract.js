@@ -128,7 +128,7 @@ function cmodeSeg() {
 }
 function genScreen() {
   return '<div class="head"><div><h1>Конструктор договоров</h1><p>Генератор договоров ИП: Word и PDF, база клиентов и история. Данные хранятся в CRM, документы собираются в браузере.</p></div></div>' + cmodeSeg()
-    + '<iframe id="cgFrame" src="contracts/index.html" title="Генератор договоров" style="width:100%;height:calc(100vh - 230px);min-height:640px;border:1px solid var(--line);border-radius:12px;background:#fff"></iframe>';
+    + '<iframe id="cgFrame" src="contracts/index.html?v=20261215ip" title="Генератор договоров" style="width:100%;height:calc(100vh - 230px);min-height:640px;border:1px solid var(--line);border-radius:12px;background:#fff"></iframe>';
 }
 function innOk(s) {
   var d = s.split("").map(Number);

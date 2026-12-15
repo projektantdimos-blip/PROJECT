@@ -308,6 +308,7 @@
     const dup = DB.contracts.find(c => c.company === S.company && c.id !== S.id && String(c.number).trim().toLowerCase() === String(S.number).trim().toLowerCase());
     if (dup && !confirm(`В базе ${EX[S.company].label} уже есть договор № ${S.number} (${dup.client.short || dup.client.full || dup.client.ipFio}). Всё равно сохранить?`)) return false;
     if (!S.id && S.company === 'mpb') S.crm = { pending: true };   // только НОВЫЕ договоры МПБ создают задачу и папку
+    if (!S.id && S.company === 'shub' && S.type === 'services') S.correctionTerms = 2;
     const rec = clone(S);
     rec.updatedAt = new Date().toISOString();
     if (!rec.id) { rec.id = uid(); rec.createdAt = rec.updatedAt; S.id = rec.id; DB.contracts.push(rec); }

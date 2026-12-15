@@ -196,7 +196,7 @@
       if (b.t === 'hdr') {
         push({ table: { widths: ['*', '*'], body: [[{ image: 'data:image/jpeg;base64,' + window.LOGOS[b.logo].b64, width: 175 }, { text: b.lines.join('\n'), alignment: 'right', fontSize: 10, margin: [0, 8, 0, 0] }]] }, layout: 'noBorders', margin: [0, 0, 0, 6] });
       } else if (b.t === 'h') {
-        push({ text: b.x, bold: true, alignment: 'center', fontSize: b.big ? 13 : 11, margin: [0, b.big ? 8 : 8, 0, b.big ? 2 : 3] });
+        push({ text: b.x, bold: true, headlineLevel: b.keepNext ? 1 : undefined, alignment: 'center', fontSize: b.big ? 13 : 11, margin: [0, b.big ? 8 : 8, 0, b.big ? 2 : 3] });
       } else if (b.t === 'p') {
         push({ text: b.x, alignment: al(b.al), bold: !!b.b, fontSize: b.sz || 11, margin: [0, 0, 0, 3] });
       } else if (b.t === 'lr') {
@@ -226,6 +226,7 @@
     }
     return {
       pageSize: 'A4', pageMargins: [56.7, 42.5, 56.7, 50],
+      pageBreakBefore: (node, following) => node.headlineLevel === 1 && following.length === 0,
       defaultStyle: { font: 'TNR', fontSize: 11, lineHeight: 1.1 },
       footer: (page, count) => ({ margin: [56.7, 8, 56.7, 0], columns: [{ text: doc.footer, fontSize: 9 }, { text: `Стр. ${page} из ${count}`, fontSize: 9, alignment: 'right' }] }),
       content,
