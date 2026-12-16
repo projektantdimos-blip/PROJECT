@@ -36,7 +36,7 @@
     ["bill", "Выставить счёт на остаток", "r", "Работы сданы, счёт ещё не выставлен"],
     ["late", "Просроченные оплаты", "r", "Срок оплаты или обещание клиента прошли · блок 4 пятничного отчёта"],
     ["wait", "Счёт выставлен, ждём оплату", "v", "Срок оплаты ещё не прошёл"],
-    ["work", "В работе", "o", "Переданные КП и текущие заказы"],
+    ["work", "В работе", "o", "Плановая сдача по графику «Занятость»"],
     ["arch", "Архив оплат", "g", "Все предусмотренные договором платежи получены"]
   ];
   const kpGroups = [
@@ -49,7 +49,8 @@
   ];
   const filterPay = [["all","Все","#fff","#1b3a5e"],["bill","Выставить счёт","#f6d3cf","#8a2a22"],
     ["late","Просроченные оплаты","#f8dfdc","#a5281b"],["wait","Ждём оплату","#ebe6f6","#3b2d66"],
-    ["work","В работе","#dde7f6","#1d4f9e"],["full","Оплачено в этом месяце","#d9efe0","#17653a"],["arch","Архив оплат","#e4e7ec","#4a5566"]];
+    ["work","В работе","#dde7f6","#1d4f9e"],["unlinked","Без проекта","#f6ead0","#7a5300"],
+    ["full","Оплачено в этом месяце","#d9efe0","#17653a"],["arch","Архив оплат","#e4e7ec","#4a5566"]];
   const filterKp = [["all","Все","#fff","#1b3a5e"],["sent","КП отправлено","#dde7f6","#1d4f9e"],
     ["advance","Ждём предоплату","#f6ead0","#7a5300"],["noprob","Без вероятности","#fdeeed","#a5281b"],["refused","Архив отказов","#e4e7ec","#4a5566"]];
   const advanceSteps = [
@@ -59,6 +60,7 @@
   ];
   const headerTips = {
     "№ КП": "Номер КП в CRM.",
+    "№ проекта": "Номер открывает задачу. Для КП без проекта выберите существующую задачу.",
     "Заказчик": "Название заказчика и вид работ. Нажмите на синее название, чтобы открыть карточку.",
     "Дата выставления КП": "Когда КП отправили клиенту.",
     "Сумма КП": "Полная сумма по КП. У «Ждём предоплату» под суммой указано, сколько ждём от клиента.",
@@ -69,11 +71,11 @@
     "Итог последнего контакта": "Что сказал клиент в последний раз и что дальше. Нажмите, чтобы записать новый итог. Последний контакт обновится на сегодня.",
     "Причина отказа": "Причина из общего списка. Те же причины используются в пятничном отчёте.",
     "Когда отказались": "Дата, когда записали отказ.",
-    "Комментарий": "Личная заметка менеджера по КП. Она доступна этому менеджеру в обоих реестрах.",
+    "Комментарий": "В реестре оплат комментарии РОПа видят все читатели. Другие заметки видны только автору.",
     "Сумма по договору": "Полная сумма по договору. Полоска показывает разбивку на предоплату и остаток. Наведите на сумму, чтобы увидеть суммы, даты и статус оплаты.",
     "Предоплата": "Первый платёж. КП может появиться в реестре оплат после перевода кнопкой «В оплаты» или поступления предоплаты.",
     "Постоплата": "Остаток после сдачи работ. Наведите на метку, чтобы понять статус и следующий шаг.",
-    "Этап работ": "Сдачу работ отмечают в карточке задачи. После сдачи проверьте, нужно ли выставить счёт на остаток.",
+    "Этап работ": "Этап из карточки проекта. Плановая сдача учитывает график исполнителей, разделы и корректировки.",
     "Срок оплаты": "<b>Акт подписан:</b> 5 рабочих дней от подписания или срок из договора. <b>Акт отправлен без подписи:</b> ещё 5 рабочих дней, по умолчанию всего 10 от счёта. Если даты счёта нет, отсчёт от отправки акта. <b>Доплата без акта:</b> 5 рабочих дней от счёта или срок из договора. Если исходной даты нет, срок можно назначить вручную.",
     "Обещали оплатить": "Дата, которую назвал клиент. Нажмите, чтобы поставить или поменять."
   };
@@ -171,9 +173,10 @@
     if (r.delivered || r.status === "В постоплате") {
       if (r.due && r.due < now || r.pay_expect && r.pay_expect < now) return "late";
       if (r.invoice_date) return "wait";
+      if (r.order_id && !r.delivered && !r.due) return "work";
       return "check";
     }
-    return "work";
+    return !r.order_id && !r.project_restricted ? "check" : "work";
   }
   function kpGroup(r) {
     if (drafts.has(r.status)) return "draft";
@@ -190,6 +193,7 @@
   function match(r, filter) {
     if (isPay) {
       const group = payGroup(r);
+      if (filter === "unlinked") return !r.order_id && !r.project_restricted;
       if (filter === "full") return group === "arch" && paymentDate(r) >= month && paymentDate(r) <= now;
       return filter === "all" ? group !== "arch" : group === filter;
     }
@@ -199,7 +203,7 @@
     return filter === "noprob" ? !r.pay_prob && !waitingAdvance(r) : filter === "all";
   }
   function period(r) {
-    const q = $("rgSearch").value.trim().toLocaleLowerCase("ru");
+    const q = $("rgSearch").value.trim().replace(/^№\s*/, "").toLocaleLowerCase("ru");
     const from = $("rgFrom").value, to = $("rgTo").value;
     const day = $("rgDateMode").value === "next" ? r.next_contact
       : isPay ? (r.invoice_date || paymentDate(r) || r.issued_date || r.created_date) : (r.issued_date || r.created_date);
@@ -223,12 +227,19 @@
     const call = state.editable ? '<button type="button" class="rg-call" data-action="call" data-id="'+r.id+'" title="'+(r.contacts.length ? "Позвонить" : "У заказчика нет номера телефона")+'" aria-label="Позвонить по КП '+esc(r.number)+'"'+(r.contacts.length ? "" : " disabled")+'>'+phone+'</button>' : "";
     return c(actions + call, "acts");
   }
+  function noteLabel() {
+    return state.isSales ? (isPay ? "РОП · видно всем в реестре" : "Комментарий РОПа будет виден всем в реестре оплат") : "Моя личная заметка";
+  }
   function noteCell(r) {
-    const note = '<textarea rows="1" class="manager-note" data-note="'+r.id+'" maxlength="1000" aria-label="Комментарий по КП '+esc(r.number)+'" placeholder="Комментарий"'+(state.editable ? "" : " readonly")+'>'+esc(r.note)+'</textarea>';
+    const shared = isPay ? (r.sales_notes || []).map(n =>
+      '<div class="rg-sales-note"><strong>РОП · '+esc(n.author)+'</strong>'+esc(n.text)+'</div>').join("") : "";
+    const note = state.editable ? '<label class="rg-own-note">'+(state.isSales ? noteLabel() : "")+
+      '<textarea rows="2" class="manager-note" data-note="'+r.id+'" maxlength="1000" aria-label="'+noteLabel()+' по КП '+esc(r.number)+'" placeholder="'+(state.isSales ? "Комментарий" : noteLabel())+'">'+esc(r.note)+'</textarea></label>'
+      : (r.note ? plain(r.note) : "");
     const watch = r.watch ? plain("★ Следим" + (r.pay_expect ? " · "+dm(r.pay_expect) : "")) + (r.watch_note ? plain(r.watch_note) : "") : "";
     const control = state.editable && !["Отказ","Закрыто"].includes(r.status)
       ? button("watch", r.watch ? "Изменить обещание" : "☆ Следить", r, "inl") : "";
-    return c(watch + control + (r.comment ? plain(r.comment) : "") + note, "rg-note");
+    return c(shared + watch + control + (r.comment ? plain(r.comment) : "") + note, "rg-note");
   }
   function contact(r) {
     if (!r.last_contact) return plain("—");
@@ -249,7 +260,14 @@
       '<option value="">выбрать</option>'+Object.entries(labels).map(([key, label]) =>
         '<option value="'+key+'"'+(r.pay_prob === key ? " selected" : "")+'>'+label+'</option>').join("")+'</select>';
   }
-  function prefix(r, i) { return c(plain(i + 1, "nb")) + c(plain("№" + r.number, "kp")) + customer(r); }
+  function prefix(r, i) {
+    let number = plain("№" + r.number, "kp");
+    if (isPay) {
+      if (r.order_id) number = button("open", esc(r.order_number ? "№" + r.order_number : "Открыть"), r, "inl rg-project", 'title="Открыть задачу"');
+      else number = plain("КП №" + r.number, "kp") + plain(r.project_restricted ? "Проект недоступен" : "Проект не привязан");
+    }
+    return c(plain(i + 1, "nb")) + c(number) + customer(r);
+  }
   function advanceStatus(r, statusName, archive) {
     const cls = "chip " + (archive ? "rg-refused" : waitingAdvance(r) ? "rg-advance" : "rg-sent");
     let markup = state.editable && !archive && (waitingAdvance(r) || !r.order_id)
@@ -306,6 +324,19 @@
       c(archive ? plain(dm(r.status_date), "dt") : contact(r)) + c(archive ? plain("—") : dateControl(r, "next_contact")) +
       c(kpTouchCell(r, latest, archive), "l") + noteCell(r) + actionCell(r, actions);
   }
+  function workStage(r) {
+    if (r.project_restricted) return plain("Нет доступа к задаче");
+    if (!r.order_id) return plain("КП · " + r.status, "chip") + plain("Этап неизвестен");
+    let detail = "";
+    if (r.delivered) detail = r.delivered_on ? plain("Сдано " + dm(r.delivered_on)) : "";
+    else if (r.order_plan_end) {
+      const source = r.order_plan_source;
+      const label = source === "Договор" ? "Срок по договору" : "Плановая сдача";
+      detail = plain(label) + plain(dm(r.order_plan_end), "rg-plan-date") +
+        (source === "Раздел" ? plain("По разделу") : "");
+    } else if (r.order_stage !== "Пауза") detail = plain("Сдача не назначена");
+    return plain(r.order_stage, "chip rg-sent") + detail;
+  }
   function payRow(r, i) {
     const group = payGroup(r), paid = received(r);
     const paidAdvance = r.payments.filter(p => p.kind === "advance").reduce((s, p) => s + p.amount, 0);
@@ -313,22 +344,19 @@
     const summary = plain(money(r.amount), "am") + '<span class="spl" aria-hidden="true"><i style="width:'+split+'%;background:#4f8a68"></i><i style="width:'+(100-split)+'%;background:#d08a4e"></i></span>' +
       plain(split+" / "+(100-split)) + (paid > 0 ? '<span class="rg-payment-detail" title="'+esc(r.payments.map(p => dm(p.date)+" · "+money(p.amount)).join("\n"))+'">'+esc("Поступления с датой: "+money(paid))+'</span>' : "");
     const outstanding = left(r) > 0 && left(r) < r.amount ? plain("Остаток "+money(left(r))) : "";
-    const stage = group === "check" ? (r.order_stage || "Заказ не привязан") : group === "arch" ? "Оплачено полностью" : group === "work" ? "В работе" : "Работа сдана";
     const due = r.due ? plain(dm(r.due), "pd " + (r.due < now && !r.fully_paid ? "late" : "ok")) + plain(r.due_event) :
       group === "bill" ? plain("Считается после выставления счёта") : plain("—");
-    const actions = state.editable ? (group === "bill" ? button("invoice", "✓ Счёт выставлен", r, "inv") : "") +
+    const actions = state.editable ? (!r.order_id && r.project_restricted === false ? button("link-project", "Привязать проект", r, "bl") : "") +
+      (group === "bill" ? button("invoice", "✓ Счёт выставлен", r, "inv") : "") +
       (group === "arch" || group === "check" ? button("open", "Открыть", r) : button("touch", "Итог звонка", r, "bl")) : "";
     const adv = r.adv_sum ? plain(money(r.adv_sum), "am") + plain(r.adv_paid ? "Оплачен" : paidAdvance ? "Получено " + money(paidAdvance) : "Оплата не поступила", "ps " + (r.adv_paid ? "paid" : "none")) : plain("—");
     const post = r.post_sum ? plain(money(r.post_sum), "am") + plain(r.post_paid ? "Оплачен" : group === "bill" ? "Счёт не выставлен" :
-      group === "late" ? "Просрочено" : r.invoice_date ? "Счёт выставлен" : group === "check" && !r.invoice_date && !r.due && !r.pay_expect ? "Уточнить дату выставления счёта" : group === "check" ? "Сверить данные счёта" : "После сдачи работ", "ps " + (r.post_paid ? "paid" : group)) : plain("—");
-    const stageNote = group === "work" && r.adv_paid ? "Предоплата получена, работа идёт"
-      : r.transferred && group === "work" ? "Передано из реестра КП"
-      : r.delivered_on ? "Сдано " + shortDate(r.delivered_on) : r.order_stage;
-    return prefix(r, i) + c(summary + outstanding + (r.payment_conflict ? plain("Сверить тип платежа с 1С", "ps late") : "")) + c(adv) + c(post) + c(plain(stage, "chip rg-sent") + plain(stageNote)) +
+      group === "late" ? "Просрочено" : r.invoice_date ? "Счёт выставлен" : !r.order_id && !r.project_restricted ? "Сверить оплату" : group === "check" && !r.due && !r.pay_expect ? "Уточнить дату выставления счёта" : group === "check" ? "Сверить данные счёта" : "После сдачи работ", "ps " + (r.post_paid ? "paid" : group)) : plain("—");
+    return prefix(r, i) + c(summary + outstanding + (r.payment_conflict ? plain("Сверить тип платежа с 1С", "ps late") : "")) + c(adv) + c(post) + c(workStage(r), "rg-stage") +
       c(due) + c(group === "arch" ? plain("—") : dateControl(r, "pay_expect")) + c(contact(r)) + noteCell(r) + actionCell(r, actions);
   }
   function header() {
-    const labels = isPay ? ["№","№ КП","Заказчик","Сумма по договору","Предоплата","Постоплата","Этап работ","Срок оплаты","Обещали оплатить","Последний контакт","Комментарий","Действия"]
+    const labels = isPay ? ["№","№ проекта","Заказчик","Сумма по договору","Предоплата","Постоплата","Этап работ","Срок оплаты","Обещали оплатить","Последний контакт","Комментарий","Действия"]
       : ["№","№ КП","Заказчик","Дата выставления КП","Сумма КП","Статус",state.filter === "refused" ? "Причина отказа" : "Вероятность","Последний контакт","Следующий контакт","Итог последнего контакта","Комментарий","Действия"];
     return '<div class="tr hd">'+labels.map((label, i) => c(esc(label)+(i === 2 ? '<small>объект и вид работ</small>' : ""), i === 2 ? "l" : "")).join("")+'</div>';
   }
@@ -373,10 +401,6 @@
       if (!isPay && key === "advance") group.sort((a,b) => (a.advance_step === 3) - (b.advance_step === 3) ||
         (a.advance_due || "9").localeCompare(b.advance_due || "9"));
       else if (!isPay && key !== "refused") group.sort((a,b) => (a.next_contact || "9").localeCompare(b.next_contact || "9"));
-      if (isPay && key === "work") {
-        const paid = group.some(r => r.adv_paid);
-        if (paid) help = "Предоплата получена, работа идёт" + (group.some(r => !r.adv_paid) ? " · также КП, переданные в работу без поступления оплаты" : "");
-      }
       markup += '<div class="tr grp '+tone+'">'+("<span class=\"c\"></span>").repeat(12)+'<span class="gl">'+title+' · '+group.length+
         (help ? ' <small>'+help+'</small>' : "")+'</span></div>';
       markup += group.map(r => '<div tabindex="-1" data-registry-row="'+r.id+'" class="tr '+tone+(i % 2 ? " z" : "")+'">'+(isPay ? payRow(r,i++) : kpRow(r,i++))+'</div>').join("");
@@ -390,6 +414,7 @@
       const data = await api("/commerce/registry");
       state.rows = data.rows;
       state.editable = data.editable;
+      state.isSales = !!data.is_sales;
       state.undo = data.undo;
       state.ready = true;
       $("rgMeta").textContent = [dm(now), data.name].filter(Boolean).join(" · ");
@@ -494,6 +519,52 @@
     form.onsubmit = e => { e.preventDefault(); submit(new FormData(form), form.querySelector('[type="submit"]')); };
     modal.showModal();
   }
+  async function linkProject(r, control) {
+    control.disabled = true;
+    try {
+      const projects = await api("/commerce/registry/"+r.id+"/projects");
+      if (!projects.length) { status("Нет доступных проектов без привязки к КП."); return; }
+      if ($("rgModal").open) return;
+      const title = p => [p.customer || "Заказчик не указан", p.object, money(p.amount)].filter(Boolean).join(" · ");
+      const label = p => "№" + p.number + " · " + title(p);
+      dialog("Привязать проект к КП №"+r.number,
+        '<p>'+esc(title(r))+'</p>'+
+        '<label>Поиск по номеру, заказчику или объекту<input type="search" name="search" autocomplete="off"></label>'+
+        '<label>Проект без привязки к КП<select name="project" required></select></label>'+
+        '<p class="rg-project-info"></p><div class="rg-mismatch" hidden><strong></strong>'+
+        '<label><input type="checkbox" name="confirm">Я сверил данные и подтверждаю привязку</label></div>'+
+        '<small>После привязки реестр будет учитывать оплаты по выбранному проекту.</small>',
+        (fields, b) => edit(r, "link_project", {order_id:Number(fields.get("project")), confirm_mismatch:fields.has("confirm")}, b));
+      const form = $("rgModal").querySelector("form");
+      const picker = form.elements.project, confirm = form.elements.confirm;
+      const warning = form.querySelector(".rg-mismatch");
+      const save = form.querySelector('[type="submit"]');
+      save.textContent = "Привязать";
+      function preview() {
+        const selected = projects.find(p => p.id === Number(picker.value));
+        form.querySelector(".rg-project-info").textContent = selected ? label(selected)+" · "+selected.stage : "";
+        const issues = selected ? selected.warnings.join(". ") : "";
+        warning.querySelector("strong").textContent = issues;
+        warning.hidden = !issues;
+        confirm.checked = false;
+        confirm.required = !!issues;
+        save.disabled = !selected;
+      }
+      function search() {
+        const q = form.elements.search.value.trim().replace(/^№\s*/, "").toLocaleLowerCase("ru");
+        const list = projects.filter(p => label(p).toLocaleLowerCase("ru").includes(q));
+        picker.replaceChildren(new Option(list.length ? "Выберите проект" : "Проекты не найдены", ""));
+        list.forEach(p => picker.add(new Option(label(p), p.id)));
+        preview();
+      }
+      picker.onchange = preview;
+      form.elements.search.oninput = search;
+      search();
+      form.elements.search.focus();
+    } catch (error) {
+      status(String(error), true);
+    } finally { control.disabled = false; }
+  }
   function changeDate(r, key) {
     const label = key === "next_contact" ? "Следующий контакт" : "Обещали оплатить";
     dialog(label, '<label>'+label+' <input class="mdate" name="date" type="date" value="'+esc(r[key])+'"></label>', (form, b) =>
@@ -543,7 +614,7 @@
         '<option'+(r.refuse_reason === reason ? " selected" : "")+'>'+esc(reason)+'</option>').join("")+'</select></label></div>'+
       '<label>Комментарий к КП<textarea name="comment" maxlength="1000" rows="2">'+esc(r.comment)+'</textarea></label>'+
       '<label>Итог / комментарий отказа<textarea name="refuse_note" maxlength="500" rows="2">'+esc(r.refuse_note)+'</textarea></label>'+
-      '<label>Личная заметка менеджера<textarea name="note" maxlength="1000" rows="2">'+esc(r.note)+'</textarea></label>'+
+      '<label>'+noteLabel()+'<textarea name="note" maxlength="1000" rows="2">'+esc(r.note)+'</textarea></label>'+
       '<p class="stn">Постоплата рассчитывается автоматически. При выборе «В работе» CRM использует стандартный переход и может создать проектную задачу.</p>';
     dialog("Править КП №"+r.number, content, (f, b) => saveRow(r, f, b), true);
   }
@@ -586,7 +657,7 @@
       await load();
       status("КП сохранено");
     } catch (error) {
-      const prefix = infoSaved ? "Основные данные сохранены, личная заметка не сохранена: " : statusSaved ? "Статус сохранён, остальные данные не сохранены: " : "";
+      const prefix = infoSaved ? "Основные данные сохранены, заметка не сохранена: " : statusSaved ? "Статус сохранён, остальные данные не сохранены: " : "";
       issue.textContent = prefix + String(error);
       status(issue.textContent, true);
     } finally {
@@ -635,6 +706,7 @@
     if (!r) return;
     if (action === "open") { host.commerceOpen(r); return; }
     if (!state.editable) return;
+    if (action === "link-project") { linkProject(r, b); return; }
     if (action === "call") call(r);
     else if (action === "touch") touch(r);
     else if (action === "kp-touch") {
@@ -724,6 +796,7 @@
     });
   });
   $("rgSearch").addEventListener("input", render);
+  if (isPay) $("rgSearch").placeholder = "№ проекта, КП или заказчик";
   $("rgTitle").textContent = isPay ? "Реестр оплат" : "Реестр КП";
   $("rgIntro").textContent = isPay ? "Полностью оплаченные заказы переходят в «Архив оплат»."
     : "Выставленные КП без оплаты. Звоните, указывайте вероятность и дату следующего контакта. Чтобы передать КП, нажмите «В оплаты».";

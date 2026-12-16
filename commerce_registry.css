@@ -165,7 +165,7 @@ textarea{min-height:76px;resize:vertical}
 .kcm{font-size:13px;color:var(--ink2);line-height:1.35;text-align:left;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .kcm.e{color:#a0a8b4;font-style:italic}
 .acts.v{flex-direction:column!important;gap:6px!important}
-.pyt .tr{grid-template-columns:26px minmax(48px,.6fr) minmax(105px,1.5fr) minmax(66px,.8fr) minmax(64px,.78fr) minmax(64px,.78fr) minmax(67px,.84fr) minmax(65px,.8fr) minmax(65px,.8fr) minmax(56px,.7fr) minmax(88px,1.1fr) minmax(78px,.9fr)}
+.pyt .tr{grid-template-columns:26px minmax(72px,.8fr) minmax(108px,1.5fr) minmax(74px,.8fr) minmax(74px,.78fr) minmax(74px,.78fr) minmax(116px,1.18fr) minmax(70px,.8fr) minmax(72px,.8fr) minmax(70px,.75fr) minmax(137px,1.55fr) minmax(87px,.95fr)}
 .sumw{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:help;border-radius:8px;padding:4px 6px}
 .sumw:hover{background:#f4f8fe}
 .spl{display:flex;width:110px;height:8px;border-radius:4px;overflow:hidden;gap:2px;margin-top:2px}.spl i{display:block;height:100%}
@@ -485,3 +485,14 @@ html[data-theme="dark"] .rg-undo-bar button {border-color:var(--link)}
   html[data-theme="dark"] .g4,html[data-theme="dark"] .payment-preview .g4 {grid-template-columns:1fr}
   html[data-theme="dark"] .grp .gl small {display:none}
 }
+
+.tb.pyt{min-width:1000px}
+.pyt .tr .c .rg-project{max-width:100%;font-size:13px;font-weight:800;overflow-wrap:anywhere;white-space:normal}
+.rg-stage .rg-plan-date{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.rg-own-note,.rg-sales-note{display:block;width:100%;text-align:left;overflow-wrap:anywhere;font-size:11px;line-height:1.4}
+.rg-sales-note{white-space:pre-wrap;padding:4px 6px;border-left:3px solid var(--link,#3469ba)}
+.rg-sales-note strong{display:block;color:var(--link,#28539b);margin-bottom:3px}
+#rgModal .mb .rg-mismatch label{flex-direction:row;align-items:center;margin-top:8px;gap:8px}
+#rgModal .mb .rg-mismatch input{width:18px;height:18px;flex-shrink:0}
+.rg-mismatch strong{color:var(--red,#a5281b)}
+.rg-project-info,.rg-mismatch{overflow-wrap:anywhere}
