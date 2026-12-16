@@ -313,6 +313,12 @@ body.wl-drg .ds .ldpop{opacity:.15;pointer-events:none}
 .ds .wlb.ns .wl-info { bottom: auto; top: 1px; right: 17px }
 .ds .wlb.ns.shf .wl-info { right: 33px }
 .wl-card-pop { position: fixed; z-index: 9500; width: min(310px,calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; pointer-events: none; overflow-wrap: anywhere; border: 1px solid #cbd5e5; border-radius: 12px; background: #fff; color: #15283f; box-shadow: 0 10px 28px #14285038; font-size: .8rem }
+.wl-card-pop.pinned { pointer-events: auto }
+.wl-card-pop > a, .wl-card-pop > button { display: block; margin: 6px 12px 10px; cursor: pointer }
+.wl-card-pop > a { color: #174eab; font-weight: 650 }
+.wl-card-pop > button { border: 1px solid #b6c8e8; border-radius: 7px; padding: 6px 10px; background: #edf4ff; color: #163a75; font: inherit; font-weight: 650 }
+.wl-card-pop > button:hover { background: #d3e2fa }
+.ds .wlb.over[data-wlcard] { cursor: pointer }
 .wl-card-pop header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: #2f6bd0; color: #fff }
 .wl-card-pop.plan header { background: #d3e2fa; color: #163a75 }
 .wl-card-pop.fix header { background: #f3b97e; color: #432306 }

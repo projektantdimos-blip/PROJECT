@@ -69,9 +69,16 @@
   }
   function people() { return X().staff().filter(realStaff); }
   function mine(u, list) { return list.filter(function (i) { return i.ex && (i.ex === u.id || i.exName === u.name) && i.s && i.e; }); }
-  function freeFrom(u) {
-    const entry=st().days?.available?.find(p=>p.id===u.id);
-    return entry?.day || "";
+  // В «Занятости» показываем освобождение после всего плана. В «Сегодня» РОПа
+  // available.day по-прежнему означает ближайшее окно между заказами.
+  function freeFrom(u, active, td) {
+    var day = td;
+    active.forEach(function (item) {
+      var end = effEnd(item);
+      if (end >= day) day = addD(end, 1);
+    });
+    while (offKind(u, day)) day = addD(day, 1);
+    return day;
   }
   function staffAvatar(u) {
     var parts = u.name.trim().split(/\s+/).slice(0, 2);
@@ -87,11 +94,18 @@
     for (var i = 0; i < di.vac.length; i++) { var v = di.vac[i]; if (v.user_id === u.id && v.start <= d && d <= v.end) return "vac"; }
     return "";
   }
-  function ensureDays(days) {                                       // выходные/отпуска за окно ленты — один запрос на окно
-    var w = st(), key = days[0] + "_" + days[days.length - 1];
-    if ((w.daysKey === key && w.days) || w.daysLoading === key) return;
+  function covers(key, from, to) {
+    return key && key.slice(0, 10) <= from && key.slice(-10) >= to;
+  }
+  function ensureDays(from, to) {
+    var w = st();
+    if (w.days && covers(w.daysKey, from, to)) { w.daysLoading = ""; return; }
+    if (covers(w.daysLoading, from, to)) return;
+    // У границы ленты запрашиваем ещё неделю, чтобы не догружать каждый выходной отдельно.
+    to = addD(to, 7);
+    var key = from + "_" + to;
     w.daysLoading = key;
-    X().api("/load/days?from=" + days[0] + "&to=" + days[days.length - 1]).then(function (r) {
+    X().api("/load/days?from=" + from + "&to=" + to).then(function (r) {
       if (st().daysLoading === key) { st().days = r; st().daysKey = key; st().daysLoading = ""; rerender(); }
     }, function () { if (st().daysLoading === key) st().daysLoading = ""; });
   }
@@ -171,7 +185,7 @@
     var markup = '<header><b>' + E(label(i)) + '</b>' + (i.urgent ? '<span>Срочно</span>' : "") + '</header>'
       + (i.object ? '<div class="wl-card-object">' + E(i.object) + '</div>' : "")
       + '<dl>' + rows.map(function (r) { return "<dt>" + E(r[0]) + "</dt><dd>" + E(r[1]) + "</dd>"; }).join("") + "</dl>" + badges
-      + '<a target="_blank" rel="noopener" href="#/task/' + i.oid + '">Открыть заказ №' + E(i.number) + '</a>';
+      + (X().find(i.oid) ? '<a target="_blank" rel="noopener" href="#/task/' + i.oid + '">Открыть заказ №' + E(i.number) + '</a>' : "");
     return cardDetails.push({ state: state, markup: markup }) - 1;
   }
   function infoButton() {
@@ -203,7 +217,8 @@
       visibleStaff.add(h.who);
       ppl.push(employee);
     });
-    ensureDays(days);
+    var calendarFrom = days[0] < td ? days[0] : td, calendarTo = days[N - 1] > td ? days[N - 1] : td;
+    var best = null;
     var td0 = td, wk0 = mon(td), wk1 = addD(wk0, 6), month = w.month || td.slice(0, 7);
     var tray = all.filter(function (i) { return !i.paused && (!i.ex || !i.s || !i.e); }).sort(function (a, b) { return (a.cdue || "9") < (b.cdue || "9") ? -1 : 1; });
     var uOID = {};
@@ -255,9 +270,9 @@
             : (i.shifted ? "Сдвинут · " : "") + (hot ? '<em class="wl-hot">≤ 2 дн.</em> · ' : "") + E(i.kind === "part" ? "раздел " + i.sys : i.sys || i.stage) + (i.due ? " · срок " + dm(i.due) : i.kind === "fix" ? " · до " + dm(i.e) : "");
         }
         var DOWS = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
-        var mv = i.move || {}, mfrom = mv.before || mv.baseline;
-        var shfTip = i.shifted ? "Сдвинут" + (mv.at ? " " + dm(mv.at) + " (" + DOWS[new Date(mv.at + "T12:00:00").getDay()] + ")" : "") + (mv.by ? ", " + mv.by : "")
-          + (mfrom || mv.after ? " — старт был " + (mfrom && mfrom[0] ? dm(mfrom[0]) : "—") + ", стал " + (mv.after && mv.after[0] ? dm(mv.after[0]) : "—") : "") : "";
+        var move = i.move || {}, mfrom = move.before || move.baseline;
+        var shfTip = i.shifted ? "Сдвинут" + (move.at ? " " + dm(move.at) + " (" + DOWS[new Date(move.at + "T12:00:00").getDay()] + ")" : "") + (move.by ? ", " + move.by : "")
+          + (mfrom || move.after ? " — старт был " + (mfrom && mfrom[0] ? dm(mfrom[0]) : "—") + ", стал " + (move.after && move.after[0] ? dm(move.after[0]) : "—") : "") : "";
         var planOver = !i.hist && !i.paused && i.e && i.e < td;
         var warnings = [];
         if (planOver || late) {
@@ -276,7 +291,7 @@
           if (adjacent) cardDetails[card].markup += '<button type="button" data-wlswap="' + [i.oid, adjacent.oid, i.o.plan_rank || i.oid, adjacent.o.plan_rank || adjacent.oid].join(":") + '">Выше в очереди</button>';
         }
         var drag = mv && !i.hist && !i.paused ? ' draggable="true" data-wld="' + i.key + '"' : "";
-        var open = ph && canMove() && !i.hist && !i.paused ? 'data-wledit="' + i.key + '"' : 'tabindex="0" data-wlpreview="1"';
+        var open = ph && canMove() && !i.hist && !i.paused ? 'data-wledit="' + i.key + '"' : openAttr(i.oid);
         var startBtn = ns ? '<button type="button" class="wl-start" data-wlstart="' + i.oid + ":" + (i.rid || 0) + '" title="Отметить начало работы">✓ Начато</button>' : "";
         segs += '<div class="wlb ' + (stt === "approval" ? "wl-approval" : stt) + (i.calendarStage ? " wl-handoff" : "") + (hot ? " hot" : "") + (late && me === b ? " late" : "") + (i.pending ? " pend" : "") + (i.urgent && !i.hist ? " urg" : "") + (i.shifted ? " shf" : "") + (warnings.length ? " ns" : "") + '"' + drag + " " + open
           + ' style="grid-column:' + (a + 2) + "/" + (me + 3) + ";grid-row:" + (l + 1) + '" data-wlcard="' + card + '"><b><span class="wlb-num">' + E(ttl) + '</span>' + (i.hist && stt !== "approval" ? "" : '<span class="wlb-object">' + E([i.o?.customer || i.customer, i.object].filter(Boolean).join(' · ')) + '</span>') + "</b>" + (stt === "approval" ? "<small>На согласовании</small>" : i.hist ? "" : "<small>" + l2 + "</small>")
@@ -284,11 +299,18 @@
           + (i.shifted ? '<span class="wl-bd shf" data-wlinfo="1" data-wltip="' + E(shfTip) + '"></span>' : "")
           + infoButton() + startBtn + "</div>";
         var lateDays = me < b ? wdBetween(addD(i.due, 1), e) : 0;
-        if (me < b) segs += '<div class="wlb over" style="grid-column:' + (me + 3) + "/" + (b + 3) + ";grid-row:" + (l + 1) + '" title="Работа после срока договора: ' + lateDays + ' р.д."><b>+' + lateDays + (lateDays > 1 ? " р.д.</b><small>после срока</small>" : "</b>") + "</div>";
+        if (me < b) segs += '<div class="wlb over" ' + open + ' data-wlcard="' + card + '" style="grid-column:' + (me + 3) + "/" + (b + 3) + ";grid-row:" + (l + 1) + '" title="Работа после срока договора: ' + lateDays + ' р.д."><b>+' + lateDays + (lateDays > 1 ? " р.д.</b><small>после срока</small>" : "</b>") + "</div>";
         if (mv && !i.hist && !i.paused && i.s >= td && i.s >= days[0]) segs += '<span class="wl-hd l" data-wlrs="' + i.key + ':l" style="grid-column:' + (a + 2) + ";grid-row:" + (l + 1) + '" title="Тяните — сдвинуть начало"></span>';
         if (mv && !i.hist && !i.paused && e >= td && e <= days[N - 1]) segs += '<span class="wl-hd r' + (warnings.length && me === b ? " below-flag" : "") + '" data-wlrs="' + i.key + ':r" style="grid-column:' + (b + 2) + ";grid-row:" + (l + 1) + '" title="Тяните — сдвинуть окончание"></span>';
       });
-      var lanes = Math.max(1, ends.length), fr = freeFrom(u, my);
+      var lanes = Math.max(1, ends.length), fr = "";
+      var employeeDay = w.days?.available?.find(function (p) { return p.id === u.id; });
+      var nextDay = freeFrom(u, act, td);
+      if (nextDay > calendarTo) calendarTo = nextDay;
+      if (employeeDay && covers(w.daysKey, td, nextDay)) {
+        fr = nextDay;
+        if (!best || fr < best.day) best = { name: u.name, day: fr };
+      }
       var bg = days.map(function (d, i) {
         var offk = absences[i];
         return '<span class="wl-c' + (d === td ? " td" : "") + (i % 7 === 0 ? " ws" : "") + (!isWd(d) ? " weekend" : "") + (offk ? " " + offk : "")
@@ -299,7 +321,7 @@
       return '<div class="wl-r" data-wlrow="' + (u.id || "") + '" data-wlname="' + E(u.name) + '" style="grid-template-columns:' + cols + ";grid-template-rows:repeat(" + lanes + ",minmax(" + G.rh + "px,auto));min-width:" + minw + 'px">'
         + '<div class="wl-nm" style="grid-row:1/span ' + lanes + '"><div class="wl-person">' + staffAvatar(u) + "<div><b>" + E(u.name) + "</b>"
         + (role ? "<small>" + role + "</small>" : "") + '</div></div><div class="wl-person-status"><span class="wl-status free">'
-        + (st().days?.available?.find(p=>p.id===u.id)?.capacity===70?"70% на проекты · ":"")+(!fr ? "Дата уточняется" : fr > td ? "Свободен с <b>" + dm(fr) + "</b>" : "Свободен сейчас") + '</span><span class="wl-status week" title="В работе на этой неделе">На неделе <b>' + weekly + "</b></span>"
+        + (employeeDay?.capacity === 70 ? "70% на проекты · " : "") + (!fr ? "Дата уточняется" : fr > td ? "Свободен с <b>" + dm(fr) + "</b>" : "Свободен сейчас") + '</span><span class="wl-status week" title="В работе на этой неделе">На неделе <b>' + weekly + "</b></span>"
         + "</div></div>" + bg + segs + "</div>"
         + (function () {
           var seen = {}, load = days.map(function (d, col) {
@@ -317,12 +339,12 @@
           }).join("") + "</div>";
         })();
     }).join("");
-    // «Ждут распределения» — tray посчитан выше (для счётчиков)
-    var best = function (i) { var b = null; ppl.forEach(function (u) { if (!u.id) return; var f = freeFrom(u, all); if (f && (!b || f < b[1])) b = [u.name, f]; }); return b; };
+    // Планы и следующий за ними отпуск могут выходить за видимый месяц.
+    ensureDays(calendarFrom, calendarTo);
     var trayHtml = '<div class="panel wl-tray' + (tray.length ? " waiting" : " clear") + '"><b>Ждут распределения · ' + tray.length + "</b>" + (tray.length && mv ? '<span class="wl-trh">тяните на строку сотрудника →</span>' : "")
       + tray.map(function (i) {
-        var b = best(i), sub = (i.kind === "part" ? "раздел " + i.sys + " · " : "") + (i.ex ? E(i.exName) + ", без дат" : i.cdue ? "до " + dm(i.cdue) : "без срока");
-        var card = cardInfo(i, i.kind === "fix" ? "fix" : "plan", i.exName, null, "Ждёт распределения" + (b ? " · " + b[0] + " свободен с " + dm(b[1]) : ""));
+        var sub = (i.kind === "part" ? "раздел " + i.sys + " · " : "") + (i.ex ? E(i.exName) + ", без дат" : i.cdue ? "до " + dm(i.cdue) : "без срока");
+        var card = cardInfo(i, i.kind === "fix" ? "fix" : "plan", i.exName, null, "Ждёт распределения" + (best ? " · " + best.name + " свободен с " + dm(best.day) : ""));
         var act2 = mv ? ' draggable="true" data-wld="' + i.key + '" data-wledit="' + i.key + '"' : canMove() ? ' data-wledit="' + i.key + '"' : " " + openAttr(i.oid);
         return '<div class="wl-chip' + (i.kind === "fix" ? " fix" : i.kind === "part" ? " part" : "") + (i.urgent ? " urg" : "") + '"' + act2 + ' data-wlcard="' + card + '">' + (mv ? '<span class="wl-grip">⋮⋮</span>' : "") + "<b>" + E(label(i)) + "</b><small>" + (i.o?.customer ? E(i.o.customer) + " · " : "") + sub + "</small>" + infoButton() + "</div>";
       }).join("") + (tray.length ? "" : '<span class="wl-empty">всё распределено ✓</span>') + "</div>";
@@ -347,7 +369,8 @@
     return days.indexOf(x);
   }
   function effEnd(i) { if (i.hist || i.paused) return i.calendarEnd || i.e; var td = today(); return i.e && i.e < td && !i.ready ? td : i.e; }      // срок плана прошёл, а работа не сдана — занят до сегодня
-  function openAttr(oid) { var x = X(); return x.pos() !== "designer" || x.find(oid) ? 'data-open="' + oid + '"' : ""; }
+  // В общей ленте видны и чужие работы. Окно доступно только для заказов из списка этой роли.
+  function openAttr(oid) { return 'tabindex="0" ' + (X().find(oid) ? 'data-open="' + oid + '"' : 'data-wlpreview="1"'); }
   /* ---------- «Выходные по неделям» (заявка п.10): свод по проектировщикам для руководителя и руководителя проектного отдела.
      Данные — готовый /week/summary (owner/design): отработано, выходные, комментарии; «не отмечался» — ни одной записи за неделю. ---------- */
   function offLoad() {
@@ -382,6 +405,10 @@
   }
 
   /* ---------- «Назначить сроки» (телефон; на ПК — по нажатию на чип) ---------- */
+  function clearEdit() {
+    var w = st();
+    w.edit = null; w.editErr = ""; w.editDraft = null;
+  }
   function editHtml() {
     var w = st(); if (!w.edit) return "";
     var i = find(w.edit); if (!i) return "";
@@ -399,7 +426,7 @@
       + '<div class="dbox"><small>Что произойдёт</small>' + what + " В прошлое ставить нельзя.</div>"
       + (w.editErr ? '<div class="err">' + E(w.editErr) + "</div>" : "")
       + '<button class="btn primary block" data-wlsave="1">Сохранить</button>'
-      + '<button class="btn ghost block" style="margin-top:10px" data-wlopen="' + i.oid + '">Открыть окно задачи</button></div></div></div></div>';
+      + '<button class="btn ghost block" style="margin-top:10px" data-wlopen="1" data-open="' + i.oid + '">Открыть окно задачи</button></div></div></div></div>';
   }
 
   /* ---------- сохранение с «Отменить» ---------- */
@@ -508,13 +535,13 @@
     return true;
   }
   function showCard(anchor, pinned, button) {
-    button = button || anchor.querySelector(".wl-info");
+    button = button || anchor.querySelector(".wl-info") || anchor;
     if (activeCard && activeCard.button === button && activeCard.pinned === pinned) return;
     closeCard();
     var detail = cardDetails[anchor.dataset.wlcard];
     if (!detail || !button) return;
     var panel = document.createElement("div");
-    panel.className = "wl-card-pop " + detail.state;
+    panel.className = "wl-card-pop " + detail.state + (pinned ? " pinned" : "");
     panel.id = "wlCardInfo";
     panel.setAttribute("role", "region");
     panel.setAttribute("aria-label", "Подробности задачи");
@@ -562,6 +589,20 @@
     if (activeCard && !activeCard.pinned && cardAt(e.target) === activeCard.anchor && !activeCard.anchor.contains(e.relatedTarget)) closeCard();
   });
   document.addEventListener("click", function (e) {
+    if (NOCLICK && e.target.closest && e.target.closest("#cal-app")) {
+      NOCLICK = false; e.stopPropagation(); e.preventDefault(); return;
+    }
+    // Убираем форму до того, как ds.js обработает data-open и перерисует экран.
+    if (e.target.closest && e.target.closest("#cal-app [data-wlopen]")) clearEdit();
+    // Вложенная кнопка не должна одновременно открыть окно заказа через data-open в ds.js.
+    var start = e.target.closest && e.target.closest("#cal-app [data-wlstart]");
+    if (start) {
+      e.stopPropagation();
+      closeCard();
+      var prm = start.dataset.wlstart.split(":"), orderId = +prm[0] || 0, rid = +prm[1] || 0;
+      return X().api("/orders/" + orderId + "/start", { rid: rid }).then(function () { X().toast("Отмечено «Начато»"); return reload(); },
+        function (er) { X().toast(String(er && er.message || er)); });
+    }
     var swap = e.target.closest && e.target.closest("[data-wlswap]");
     if (swap) {
       var [oid, other, rank, otherRank] = swap.dataset.wlswap.split(":").map(Number);
@@ -670,11 +711,10 @@
     NOCLICK = true; setTimeout(function () { NOCLICK = false; }, 300);
     if (moved) propose({ item: i, ex: i.ex, exName: i.exName, s: r.s, e: r.e, start: false }); else rerender();
   });
-  document.addEventListener("click", function (e) { if (NOCLICK && e.target.closest && e.target.closest("#cal-app")) { NOCLICK = false; e.stopPropagation(); e.preventDefault(); } }, true);
 
   /* ---------- кнопки экрана ---------- */
   document.addEventListener("click", function (e) {
-    var t = e.target.closest && e.target.closest("[data-wlfull],[data-wloffv],[data-wloffnav],[data-wledit],[data-wlx],[data-wlsave],[data-wlopen],[data-wlstart],[data-wlundo],[data-wlmonthpick],[data-wlday]");
+    var t = e.target.closest && e.target.closest("[data-wlfull],[data-wloffv],[data-wloffnav],[data-wledit],[data-wlx],[data-wlsave],[data-wlundo],[data-wlmonthpick],[data-wlday]");
     if (!t) return;
     if (!t.hasAttribute("data-wlundo") && !t.closest("#cal-app")) return;
     var d = t.dataset, w = st();
@@ -693,15 +733,8 @@
       o.start = d.wloffnav === "0" ? mon(today()) : addD(o.start, 7 * (+d.wloffnav));
       o.rows = null; offLoad(); return rerender();
     }
-    if (d.wlx) { w.edit = null; w.editErr = ""; w.editDraft = null; return rerender(); }
-    if (d.wlopen) { window.open("#/task/" + encodeURIComponent(d.wlopen), "_blank", "noopener"); return; }
+    if (d.wlx) { clearEdit(); return rerender(); }
     if (d.wledit) { if (!canMove()) return; e.stopPropagation(); w.edit = d.wledit; w.editErr = ""; w.editDraft = null; return rerender(); }
-    if (d.wlstart) {
-      e.stopPropagation();
-      var prm = String(d.wlstart).split(":"), oid = +prm[0] || 0, rid = +prm[1] || 0;
-      return X().api("/orders/" + oid + "/start", { rid: rid }).then(function () { X().toast("Отмечено «Начато»"); return reload(); },
-        function (er) { X().toast(String(er && er.message || er)); });
-    }
     if (d.wlsave) {
       var i = find(w.edit); if (!i) { w.edit = null; return rerender(); }
       var ex = +document.getElementById("wl-who").value || 0, s = document.getElementById("wl-s").value, en = document.getElementById("wl-e").value, td = today();
@@ -726,7 +759,7 @@
     if (t.matches && t.matches("#cal-app .wl-options")) st().options = t.open;
   }, true);
   document.addEventListener("keydown", function (e) {
-    if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-wlpreview]")) { e.preventDefault(); showCard(e.target, true); return; }
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches("#cal-app [data-wlcard][tabindex]")) { e.preventDefault(); e.target.click(); return; }
     if (e.key !== "Escape") return;
     if (closeCard()) return;
     if (window.DS && DS.ldCtx && X().S.wl && X().S.wl.full) { X().S.wl.full = false; rerender(); after(); }
