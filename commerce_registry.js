@@ -72,6 +72,7 @@
     "Причина отказа": "Причина из общего списка. Те же причины используются в пятничном отчёте.",
     "Когда отказались": "Дата, когда записали отказ.",
     "Комментарий": "В реестре оплат комментарии РОПа видят все читатели. Другие заметки видны только автору.",
+    "Комментарий РОПа": "Все читатели реестра видят комментарий. Писать и изменять свои записи может только РОП.",
     "Сумма по договору": "Полная сумма по договору. Полоска показывает разбивку на предоплату и остаток. Наведите на сумму, чтобы увидеть суммы, даты и статус оплаты.",
     "Предоплата": "Первый платёж. КП может появиться в реестре оплат после перевода кнопкой «В оплаты» или поступления предоплаты.",
     "Постоплата": "Остаток после сдачи работ. Наведите на метку, чтобы понять статус и следующий шаг.",
@@ -230,16 +231,21 @@
   function noteLabel() {
     return state.isSales ? (isPay ? "РОП · видно всем в реестре" : "Комментарий РОПа будет виден всем в реестре оплат") : "Моя личная заметка";
   }
+  function watchControl(r) {
+    const watch = r.watch ? plain("★ Следим" + (!isPay && r.pay_expect ? " · "+dm(r.pay_expect) : "")) + (r.watch_note ? plain(r.watch_note) : "") : "";
+    const control = state.editable && !["Отказ","Закрыто"].includes(r.status)
+      ? button("watch", r.watch ? "Изменить обещание" : "☆ Следить", r, "inl") : "";
+    return watch + control;
+  }
+  function mayWriteNote() { return state.editable && (!isPay || state.isSales); }
   function noteCell(r) {
     const shared = isPay ? (r.sales_notes || []).map(n =>
       '<div class="rg-sales-note"><strong>РОП · '+esc(n.author)+'</strong>'+esc(n.text)+'</div>').join("") : "";
-    const note = state.editable ? '<label class="rg-own-note">'+(state.isSales ? noteLabel() : "")+
+    const note = mayWriteNote() ? '<label class="rg-own-note">'+(state.isSales ? noteLabel() : "")+
       '<textarea rows="2" class="manager-note" data-note="'+r.id+'" maxlength="1000" aria-label="'+noteLabel()+' по КП '+esc(r.number)+'" placeholder="'+(state.isSales ? "Комментарий" : noteLabel())+'">'+esc(r.note)+'</textarea></label>'
-      : (r.note ? plain(r.note) : "");
-    const watch = r.watch ? plain("★ Следим" + (r.pay_expect ? " · "+dm(r.pay_expect) : "")) + (r.watch_note ? plain(r.watch_note) : "") : "";
-    const control = state.editable && !["Отказ","Закрыто"].includes(r.status)
-      ? button("watch", r.watch ? "Изменить обещание" : "☆ Следить", r, "inl") : "";
-    return c(shared + watch + control + (r.comment ? plain(r.comment) : "") + note, "rg-note");
+      : (!isPay && r.note ? plain(r.note) : "");
+    if (isPay) return c((shared + note) || plain("—"), "rg-note");
+    return c(watchControl(r) + (r.comment ? plain(r.comment) : "") + note, "rg-note");
   }
   function contact(r) {
     if (!r.last_contact) return plain("—");
@@ -263,7 +269,7 @@
   function prefix(r, i) {
     let number = plain("№" + r.number, "kp");
     if (isPay) {
-      if (r.order_id) number = button("open", esc(r.order_number ? "№" + r.order_number : "Открыть"), r, "inl rg-project", 'title="Открыть задачу"');
+      if (r.order_id) number = button("open", esc(r.order_number ? "Задача " + r.order_number : "Открыть задачу"), r, "inl rg-project", 'title="Открыть задачу"');
       else number = plain("КП №" + r.number, "kp") + plain(r.project_restricted ? "Проект недоступен" : "Проект не привязан");
     }
     return c(plain(i + 1, "nb")) + c(number) + customer(r);
@@ -353,10 +359,10 @@
     const post = r.post_sum ? plain(money(r.post_sum), "am") + plain(r.post_paid ? "Оплачен" : group === "bill" ? "Счёт не выставлен" :
       group === "late" ? "Просрочено" : r.invoice_date ? "Счёт выставлен" : !r.order_id && !r.project_restricted ? "Сверить оплату" : group === "check" && !r.due && !r.pay_expect ? "Уточнить дату выставления счёта" : group === "check" ? "Сверить данные счёта" : "После сдачи работ", "ps " + (r.post_paid ? "paid" : group)) : plain("—");
     return prefix(r, i) + c(summary + outstanding + (r.payment_conflict ? plain("Сверить тип платежа с 1С", "ps late") : "")) + c(adv) + c(post) + c(workStage(r), "rg-stage") +
-      c(due) + c(group === "arch" ? plain("—") : dateControl(r, "pay_expect")) + c(contact(r)) + noteCell(r) + actionCell(r, actions);
+      c(due) + c((group === "arch" ? plain("—") : dateControl(r, "pay_expect")) + watchControl(r)) + c(contact(r)) + noteCell(r) + actionCell(r, actions);
   }
   function header() {
-    const labels = isPay ? ["№","№ проекта","Заказчик","Сумма по договору","Предоплата","Постоплата","Этап работ","Срок оплаты","Обещали оплатить","Последний контакт","Комментарий","Действия"]
+    const labels = isPay ? ["№","№ проекта","Заказчик","Сумма по договору","Предоплата","Постоплата","Этап работ","Срок оплаты","Обещали оплатить","Последний контакт","Комментарий РОПа","Действия"]
       : ["№","№ КП","Заказчик","Дата выставления КП","Сумма КП","Статус",state.filter === "refused" ? "Причина отказа" : "Вероятность","Последний контакт","Следующий контакт","Итог последнего контакта","Комментарий","Действия"];
     return '<div class="tr hd">'+labels.map((label, i) => c(esc(label)+(i === 2 ? '<small>объект и вид работ</small>' : ""), i === 2 ? "l" : "")).join("")+'</div>';
   }
@@ -768,7 +774,7 @@
       return;
     }
     const input = e.target.closest("[data-note]");
-    if (!input || !state.editable) return;
+    if (!input || !mayWriteNote()) return;
     const id = +input.dataset.note, text = input.value;
     const row = state.rows.find(r => r.id === id);
     if (!row || row.note === text) return;

@@ -487,7 +487,7 @@ html[data-theme="dark"] .rg-undo-bar button {border-color:var(--link)}
 }
 
 .tb.pyt{min-width:1000px}
-.pyt .tr .c .rg-project{max-width:100%;font-size:13px;font-weight:800;overflow-wrap:anywhere;white-space:normal}
+.pyt .tr .c .rg-project{justify-content:center;align-items:center;text-align:center;max-width:100%;font-size:12px;font-weight:800;line-height:1.2;overflow-wrap:anywhere;white-space:normal}
 .rg-stage .rg-plan-date{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 .rg-own-note,.rg-sales-note{display:block;width:100%;text-align:left;overflow-wrap:anywhere;font-size:11px;line-height:1.4}
 .rg-sales-note{white-space:pre-wrap;padding:4px 6px;border-left:3px solid var(--link,#3469ba)}
