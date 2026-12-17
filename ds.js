@@ -576,7 +576,8 @@
       var rem = r.kind === "fix" ? '<div class="rdrem">' + (r.remarks ? E(r.remarks) : '<i style="color:var(--muted)">Замечания не записаны</i>') + "</div>"
         + '<div class="rdplan">' + (r.category ? '<span class="pill info">' + E(r.category) + "</span> " : '<span class="pill warn">категория не указана</span> ') + (r.cause ? E(r.cause) : "") + (r.paid ? ' · <b>платная</b>' : "") + "</div>" : "";
       var ed = "";
-      var canPlan = !o.manual_workflow || pos() === "owner" || pos() === "design";
+      var canPlan = !o.manual_workflow || (!r.delivered && r.id === o.fix_round_id &&
+        (o.stage === "Корректировка" ? ["owner", "design", "ops"].includes(pos()) : pos() === "ops" && paused(o) && o.pause_from === "Корректировка"));
       if (r.kind === "part") {                    // раздел-подзадача: свой исполнитель и срок; сдаёт исполнитель раздела или руководитель
         rem = "";
         var mineP = d.can_edit || (r.executor_id && r.executor_id === d.me);
@@ -615,6 +616,10 @@
       var box = t.closest(".rdform"), body = {};
       box.querySelectorAll("[data-rdf]").forEach(function (el) { var k = el.dataset.rdf; if (k === "workdays") { if (el.value) body.workdays = +el.value; } else if (k === "executor_id") { if (+el.value) body.executor_id = +el.value; } else body[k] = el.value; });
       if (body.workdays) delete body.plan_end;
+      var current = S.rd.data.rounds.find(function (r) { return r.id === +t.dataset.rdsave; });
+      if (current && current.kind === "fix") {
+        ["executor_id", "plan_start", "plan_end"].forEach(function (k) { if (body[k] === current[k]) delete body[k]; });
+      }
       api("/orders/" + S.rd.id + "/rounds/" + t.dataset.rdsave + "/edit", body).then(function (r) { S.rd.data = r; S.rd.edit = 0; S.rd.msg = ""; toast("Сохранено"); S.orders = null; return load(); }).then(paint, function (er) { S.rd.msg = String(er); paint(); });
     }
   });
@@ -769,6 +774,7 @@
     var p = pos(), full = fullCtl(), stages = (S.meta && S.meta.stages) || [], people = (o.nonproj && S.staff) || S.people || [], money_ = can("money") && o.amount != null && full;
     if (o.nonproj && S.staff == null && full && !S.staffReq) { S.staffReq = 1; api("/people?any=1").then(function (x) { S.staff = x; if (S.oe) tmRepaint(); }, function () { S.staffReq = 0; }); }      // не проектная работа: исполнитель — любой сотрудник
     if (+o.executor_id && !people.some(function (u) { return u.id === +o.executor_id; })) people = people.concat([{ id: +o.executor_id, name: o.executor || "…" }]);
+    var exField = enteringFix(o) ? "new_fix_executor" : "executor_id";
     var srv = find(o.id) || o, pz = paused(srv);         // стадия на сервере: на паузе стадию меняет только «Вернуть»
     var banner = pz ? '<div class="tm-ban">' + E(pauseText(srv)) + " · до " + dmy(srv.pause_until) + "</div>" : o.left_days == null ? "" : (o.left_days < 0 ? '<div class="tm-ban bad">Просрочено ' + plural(o.left_days, ["день", "дня", "дней"]) + "</div>" : '<div class="tm-ban">Осталось ' + plural(o.left_days, ["день", "дня", "дней"]) + "</div>");
     var pzRow = pz ? (S.tm ? pauseBox(srv) : "") : pauseCan() && pauseable(srv) ? pauseRow(srv) : "";
@@ -781,7 +787,7 @@
         return '<button type="button" class="tmchip ' + (s === (pz ? srv.pause_from : o.stage) ? "on" : "") + '" data-tmstage="' + E(s) + '"' + (pz ? ' disabled title="Сначала «Вернуть»" style="opacity:.55;cursor:not-allowed"' : "") + '><i style="background:' + (STAGE_COLOR[s] || "#999") + '"></i>' + E(s) + "</button>"; }).join("") + "</div>"
       + (o.stage === "Корректировка" && (find(o.id) || {}).stage !== "Корректировка" ? '<div class="g2f">' + (o.manual_workflow ? "" : tmInp("Срок корректировки, рабочих дней (можно назначить позже)", "fix_days", "number")) + '<div class="fld"><label>Замечания заказчика</label><textarea data-oe="fix_remarks" rows="4" maxlength="2000" placeholder="Каждый пункт с новой строки" ' + OE_FIELD + ">" + E(o.fix_remarks || "") + "</textarea></div></div>"
         + '<div class="fld"><label>Категория корректировки</label><select data-oe="fix_cat" ' + OE_FIELD + '><option value="">—</option>' + FIX_CAT.map(function (x) { return "<option" + (x === o.fix_cat ? " selected" : "") + ">" + E(x) + "</option>"; }).join("") + "</select></div>" : "")
-      + '<div class="g2f">' + tmInp("№ задачи", "number", "", !full) + '<div class="fld"><label>Ответственный</label><select data-oe="executor_id" ' + OE_FIELD + '><option value="0">— не назначен —</option>' + people.map(function (u) { return '<option value="' + u.id + '"' + (u.id === +o.executor_id ? " selected" : "") + ">" + E(u.name) + "</option>"; }).join("") + "</select></div></div>"
+      + '<div class="g2f">' + tmInp("№ задачи", "number", "", !full) + '<div class="fld"><label>' + (fixDates(o) ? "Исполнитель корректировки" : "Ответственный") + '</label><select data-oe="' + exField + '" ' + OE_FIELD + '><option value="0">— не назначен —</option>' + people.map(function (u) { return '<option value="' + u.id + '"' + (u.id === +o[exField] ? " selected" : "") + ">" + E(u.name) + "</option>"; }).join("") + "</select></div></div>"
       + ((o.parts || []).filter(function (x) { return !x.delivered; }).length ? '<div class="g2f">' + o.parts.filter(function (x) { return !x.delivered; }).map(function (x) {
         return '<div class="fld"><label>Исполнитель раздела ' + E(x.system) + (x.executor_id ? "" : ' <b style="color:var(--bad)">· не назначен</b>') + '</label><select data-oepart="' + x.id + '" ' + OE_FIELD + '><option value="0">— не назначен —</option>'
           + people.map(function (u) { return '<option value="' + u.id + '"' + (u.id === +x.executor_id ? " selected" : "") + ">" + E(u.name) + "</option>"; }).join("") + "</select></div>"; }).join("") + "</div>" : "")
@@ -793,13 +799,16 @@
       + sysPick(o, "oe")
       + '<label class="tm-l">Приоритет</label><div class="tm-chips">' + PRIOS.map(function (x) { return '<button type="button" class="tmchip ' + (x[0] === o.priority ? "on" : "") + '" data-tmprio="' + x[0] + '"><i style="background:' + x[2] + '"></i>' + x[1] + "</button>"; }).join("") + "</div>"
       + '<div class="g2f">' + tmInp("Дата постановки", "start_date", "date") + tmInp("Срок по договору", "due_date", "date") + "</div>"
-      + '<div class="g2f">' + (fixDates(o) ? tmInp("Начало корректировки №" + o.fix_n, "fix_start", "date") + tmInp("Срок корректировки", "fix_end", "date")
+      + (p === "ops" && fixDates(o) && o.manual_workflow ? '<div class="note">Для распределения укажите исполнителя и обе даты. Пока заполнено не всё, корректировка останется в ожидании.</div>' : "")
+      + (p === "ops" && srv.stage === "Корректировка" && o.stage !== srv.stage ? '<div class="note">При сохранении текущая корректировка завершится. Даты и ответственный ниже относятся к основному проекту.</div>' : "")
+      + '<div class="g2f">' + (fixDates(o) ? tmInp("Начало корректировки №" + (enteringFix(o) ? (+o.fix_total || 0) + 1 : o.fix_n), "fix_start", "date") + tmInp("Срок корректировки", "fix_end", "date")
         : tmInp("Начало работ (план)", "plan_start", "date") + tmInp("Срок сдачи (план)", "plan_end", "date")) + "</div>"
+      + (p === "ops" ? '<div class="g2f">' + tmInp("Дата договора", "contract_date", "date") + '<div class="fld"><label>Условия оплаты</label><select data-oe="adv_mode" ' + OE_FIELD + '><option value="none">Без аванса</option><option value="advance"' + (o.adv_mode === "advance" ? " selected" : "") + '>С авансом</option></select></div></div>' : "")
       + tmInp("Правок от заказчика", "edits", "number")
       + (money_ ? '<label class="tm-l">Оплата и акт</label><div class="g2f">' + tmInp("Сумма, ₽", "amount", "number") + tmInp("Аванс, ₽", "adv_sum", "number") + "</div>"
         + '<div class="g2f">' + tmInp("Дата аванса", "adv_date", "date") + tmInp("Дата постоплаты", "post_date", "date") + "</div>"
         + oeChk("Аванс оплачен", "adv_paid") + oeChk("Постоплата оплачена", "post_paid") + oeChk("Акт отправлен", "act_sent") + oeChk("Акт подписан", "act_signed") : "")
-      + (S.oeErr ? '<div class="err">' + E(S.oeErr) + "</div>" : "")
+      + (S.oeErr ? '<div class="err" role="alert" data-oe-error>' + E(S.oeErr) + "</div>" : "")
       + '<div class="tm-foot"><button class="btn ghost" data-close="1">Отмена</button>' + (full ? '<button class="btn ghost" data-oedel="1" style="color:var(--bad)">Удалить</button>' : "") + '<button class="btn primary" data-oesave="1">Сохранить</button></div></div>';
   }
   /* Снимок формы «Меню задачи»: S.oe — то, что правит пользователь, S.oe0 — каким задача была на сервере, когда снимок взят.
@@ -827,16 +836,26 @@
     var o = S.oe; if (!o) return "";
     return '<div class="modal-bg" data-bg="1" style="align-items:center;justify-content:center;padding:12px"><div class="modal tm"><div class="m-head"><div class="row"><div><h2 style="font-size:1.25rem">№' + E(o.number) + " · " + E(o.customer || "") + '</h2>' + sysChips(find(o.id) || o) + tzLine(o) + '</div><button class="x" data-close="1">✕</button></div></div><div class="m-body tm-body">' + tmHtml() + "</div></div></div>";
   }
-  function fixDates(o) { return !!o.fix_n && o.stage === "Корректировка" && (find(o.id) || {}).stage === "Корректировка"; }      // на корректировке правятся её сроки, а не основной работы
+  function enteringFix(o) {
+    return pos() === "ops" && o.manual_workflow && o.stage === "Корректировка" && (find(o.id) || {}).stage !== o.stage;
+  }
+  function fixDates(o) {
+    if (enteringFix(o)) return true;
+    if (pos() === "ops" && paused(o) && o.pause_from === "Корректировка") return true;
+    return !!o.fix_n && o.stage === "Корректировка" && (find(o.id) || {}).stage === o.stage;
+  }
   function tmOpen(id) {
     var o = find(+id); if (!o) return;
     oeSnap(o); S.tm = true;
     setModal(tmWrap());
   }
-  function oePayload(o) {           // все поля формы в виде, в каком их принимает сервер
+  function oePayload(o, target) {           // все поля формы в виде, в каком их принимает сервер
     var pl = { number: o.number, customer: o.customer, object: o.object, floors: o.floors || "", system: sysLabel(o), systems: o.systems || [], systems_other: o.systems_other || "", modern: o.modern ? 1 : 0, stage: o.stage, executor_id: +o.executor_id || 0, start_date: o.start_date || "", due_date: o.due_date || "",
       plan_start: o.plan_start || "", plan_end: o.plan_end || "", priority: o.priority, edits: +o.edits || 0, urgent: o.urgent ? 1 : 0 };
-    if (fixDates(o)) { pl.plan_start = o.fix_start || ""; pl.plan_end = o.fix_end || ""; }
+    // Обе версии формы сравниваем по выбранной стадии, чтобы смена стадии не перезаписывала даты.
+    if (fixDates(target)) { pl.plan_start = o.fix_start || ""; pl.plan_end = o.fix_end || ""; }
+    if (enteringFix(target)) pl.executor_id = +o.new_fix_executor || 0;
+    if (pos() === "ops") { pl.contract_date = o.contract_date || ""; pl.adv_mode = o.adv_mode || "none"; }
     if (fullCtl()) pl.nonproj = o.nonproj ? 1 : 0;
     if (o.stage === "Корректировка") { pl.fix_days = +o.fix_days || 0; pl.fix_remarks = o.fix_remarks || ""; pl.fix_cat = o.fix_cat || ""; }
     if (can("money") && o.amount != null) Object.assign(pl, { amount: +o.amount || 0, adv_sum: +o.adv_sum || 0, adv_date: o.adv_date || "", post_date: o.post_date || "", adv_paid: o.adv_paid ? 1 : 0, post_paid: o.post_paid ? 1 : 0, act_sent: o.act_sent ? 1 : 0, act_signed: o.act_signed ? 1 : 0 });
@@ -846,8 +865,12 @@
   function oeSave() {
     var o = S.oe; if (!o) return;
     S.oeErr = "";
-    var full = oePayload(o), b = S.oe0 && S.oe0.id === o.id ? oePayload(S.oe0) : null, pl = {};
+    var full = oePayload(o, o), b = S.oe0 && S.oe0.id === o.id ? oePayload(S.oe0, o) : null, pl = {};
     Object.keys(full).forEach(function (k) { if (!b || !oeSame(full[k], b[k])) pl[k] = full[k]; });      // только изменённое пользователем
+    if (pos() === "ops" && b && (fixDates(o) || S.oe0.fix_round_id) &&
+        ["stage", "executor_id", "plan_start", "plan_end"].some(function (k) { return k in pl; })) {
+      pl.expected_fix_round_id = S.oe0.fix_round_id || 0;
+    }
     var was = {}; ((find(o.id) || {}).parts || []).forEach(function (x) { was[x.id] = +x.executor_id || 0; });
     var parts = (o.parts || []).filter(function (x) { return !x.delivered && +x.executor_id && +x.executor_id !== was[x.id]; });
     var partReq = function () {
@@ -864,7 +887,12 @@
         else toast(nothing ? "Изменений нет" : "Правки сохранены");
         paint();
       });
-    }, function (e) { S.oeErr = String(e); tmRepaint(); });
+    }, function (e) {
+      S.oeErr = "Не удалось сохранить изменения. " + String(e && e.message || e);
+      tmRepaint();
+      var err = document.querySelector("[data-oe-error]");
+      if (err) err.scrollIntoView({ block: "center" }); else toast(S.oeErr);
+    });
   }
   function oeDel() {
     var o = S.oe; if (!o || !confirm("Удалить задачу №" + o.number + " вместе со служебными задачами, ТЗ, историей и чатом? Это нельзя отменить.")) return;

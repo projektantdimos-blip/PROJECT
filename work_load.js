@@ -6,7 +6,7 @@
    Данные и права режет сервер. Включается при DS_WORK (index.html); при DS_WORK = false — прежний экран loadScreen() из ds.js. */
 (function () {
   "use strict";
-  var MOVERS = { owner: 1, design: 1 };          // кто двигает: руководитель и руководитель проектного отдела (ROLES.notes макета); опер. менеджер — уточнить у владельца
+  var MOVERS = { owner: 1, design: 1, ops: 1 };
   var UNDO_MS = 15000;     // сколько ждать «Отменить» перед отправкой на сервер — одна константа (решение владельца 15.11: 15 с)
   var READY = "Готов к проектированию", ACTIVE = ["В проектировании", "Проверка", "Корректировка"], PAUSE_ST = "Пауза";
   var PART_ST = ["Готов к проектированию", "В проектировании", "Проверка", "Корректировка"];
@@ -110,7 +110,7 @@
     }, function () { if (st().daysLoading === key) st().daysLoading = ""; });
   }
   function notStarted(i, u) {                                       // «не взято в работу в день старта»: план начался, а «Начато» не нажато
-    if (i.o?.manual_workflow && i.stage === "Проверка") return false;
+    if (i.o?.fix_waiting || (i.o?.manual_workflow && i.stage === "Проверка")) return false;
     if (i.hist || i.paused || i.ready || !i.s || i.s > today() || i.startedMan) return false;
     if ((!i.ex || i.ex !== u.id) && (!i.exName || i.exName !== u.name)) return false;
     return !offKind(u, i.s);
@@ -283,7 +283,8 @@
         }
         if (ns) warnings.push("Не взято в работу");
         var card = cardInfo(i, stt, u.name, warnings);
-        if (canMove() && !i.hist && i.kind !== "part") {
+        // Приоритет общей очереди меняют руководители. ОМ редактирует назначения и даты.
+        if ((p === "owner" || p === "design") && !i.hist && i.kind !== "part") {
           var projects = list.filter(entry => !entry.hist && entry.kind !== "part");
           var adjacent = projects[projects.indexOf(i) - 1];
           var undoSwap = w.undoPriority;

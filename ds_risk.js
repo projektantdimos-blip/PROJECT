@@ -444,6 +444,9 @@ function windowHtml(o) {
   tabs.push(["log", "История"]);
   if (menuOn && S.tab === "info") { if (!S.oe || S.oe.id !== o.id) oeSnap(o); else oeRebase(o); }
   var body = S.tab === "log" ? logTab() : S.tab === "tz" ? tzTab() : S.tab === "rounds" ? roundsTab(o) : (menuOn && S.tab === "info") ? tmHtml() : infoTab(o);
+  if (p === "ops" && menuOn && S.tab === "inf2") {
+    body = '<button type="button" class="btn primary sm" data-tab="info">Редактировать проект</button>' + body;
+  }
   var money_ = can("money") && o.amount != null;
   return '<div class="modal-bg" data-bg="1"><div class="modal"><div class="m-head"><div class="row"><h2>№' + E(o.number) + (o.customer ? " · " + E(o.customer) : "") + "</h2>"
     + (o.urgent ? '<span class="pill urg">⚡ Срочно</span>' : "") + (money_ ? payPill(o) : "")
@@ -483,7 +486,7 @@ function fixFormHtml(f) {
     + sysPick(f, "form")
     + '<div class="fld"><label>Срок по договору</label><input id="nfDue" type="date" value="' + E(f.due) + '"></div>'
     + '<div class="fld"><label>Замечания заказчика</label><textarea id="nfRemarks" rows="3">' + E(f.remarks || "") + "</textarea></div>"
-    + '<div class="dbox"><small>Что произойдёт</small>Задача встанет на «Корректировку» минуя конвейер: руководитель проектного отдела получит корректировку №1 на распределение и назначит исполнителя и даты.</div>'
+    + '<div class="dbox"><small>Что произойдёт</small>Задача сразу перейдёт на «Корректировку». Назначить исполнителя и даты смогут руководитель проектного отдела и операционный менеджер.</div>'
     + '<div class="err" id="nfErr">' + E(f.err || "") + '</div><button class="btn primary block" data-create="1">Поставить на корректировку</button></div></div></div>';
 }
 
