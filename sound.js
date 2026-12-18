@@ -46,7 +46,7 @@
   }
   function play(force, id) {
     var c = cfg(), x = BY[id] || BY[c.snd];
-    if (!c.on && !force) return;
+    if (!force && (!c.on || (window.DSInbox && DSInbox.silent()))) return;
     var now = Date.now(); if (!force && now - lastAt < Math.max(700, x[2] * 1000)) return;   // пока звучит прежний сигнал, новый не накладываем
     lastAt = now;
     if (cur) { try { cur.pause(); } catch (e) {} cur = null; }      // при переборе мелодий в настройках прежняя не доигрывает
@@ -57,7 +57,10 @@
     } catch (e) { try { chime(c.vol); } catch (e2) {} }
   }
   document.addEventListener("click", function () { audioCtx(); }, { once: true });
-  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", function (e) { if (e.data && e.data.type === "push-sound") play(); });
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", function (e) { if (e.data && e.data.type === "push-sound") {
+    if (window.DSInbox && DSInbox.pushSound) DSInbox.pushSound(e.data.key);
+    else play();
+  } });
   window.DSSound = {
     play: function () { play(); }, test: function (id) { play(true, id); }, get: cfg, list: function () { return SOUNDS; },
     set: function (p) {

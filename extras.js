@@ -163,13 +163,15 @@
     }
     var op = b.querySelector('[data-a="open"]'); if (op) op.onclick = function () { go("#/task/" + x.task); b.remove(); };
     banners().appendChild(b);
-    systemNotify(x); paintMyIfOpen();
+    if (!x.server || !window.DSInbox || !DSInbox.managed()) systemNotify(x);
+    paintMyIfOpen();
   }
   function tick() {
     var now = Date.now(), changed = false;
     myList().forEach(function (x) {
       if (x.done) return;
       var t = fireAt(x); if (t == null || now < t) return;
+      if (x.server && window.DSInbox && DSInbox.managed() && DSInbox.level("reminder") < 2) return;
       if (x.server) { if (!shown[x.id + ":" + x.fireTs] && now - Math.max(t, x.created || 0) < 12 * 3600e3) { fire(x); changed = true; } else if (!shown[x.id + ":" + x.fireTs]) markShown(x.id + ":" + x.fireTs); }
       else if (!x.fired) { fire(x); changed = true; }
     });

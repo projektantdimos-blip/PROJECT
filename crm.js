@@ -143,12 +143,12 @@
 
   /* ---------- опрос состояния, срочные и уведомления ---------- */
   var timer = null, shownUrgent = {}, refreshInFlight = null;
-  function startPolling() { stopPolling(); C.refresh(); timer = setInterval(function () { if (!document.hidden) C.refresh(); }, 15000); }
+  function startPolling() { stopPolling(); C.refresh(); timer = setInterval(function () { if (!document.hidden || window.DSDesktop) C.refresh(); }, 15000); }
   function stopPolling() { if (timer) { clearInterval(timer); timer = null; } }
   /* яркое всплывающее уведомление сверху экрана + мигание вкладки; не требует разрешений браузера */
-  var alertShown = {}, flashT = null;
+  var flashT = null;
   window.DSAlert = {
-    show: function (title, body, url, urgent, fn) {
+    show: function (title, body, url, urgent, fn, silent) {
       var box = $("dsAlerts"); if (!box) { box = document.createElement("div"); box.id = "dsAlerts"; document.body.appendChild(box); }
       while (box.children.length >= 3) box.removeChild(box.firstChild);
       var el = document.createElement("div"); el.className = "ds-alert" + (urgent ? " urg" : "");
@@ -158,7 +158,7 @@
       el.onclick = function () { gone(); if (fn) fn(); else if (url) { var i = String(url).indexOf("#"); if (i >= 0) location.hash = String(url).slice(i); } };
       box.appendChild(el);
       if (!urgent) setTimeout(gone, 12000);
-      if (window.DSSound) { try { DSSound.play(); } catch (e) {} }
+      if (!silent && window.DSSound) { try { DSSound.play(); } catch (e) {} }
       if (document.hidden) startFlash(title);
     }
   };
@@ -171,15 +171,12 @@
   C.refresh = function () {
     if (!C.loggedIn()) return Promise.resolve();
     if (refreshInFlight) return refreshInFlight;
+    var session = tok();
     refreshInFlight = C.call("/sync").then(function (s) {
+      if (!session || session !== tok() || !C.me) return;
       var prev = C.sync; C.sync = s; paintBadges();
-      if (prev) {
-        var dn = (s.notif_unread || 0) - (prev.notif_unread || 0);
-        if (dn > 0) C.call("/notifications").then(function (r) { (r.items || []).filter(function (n) { return !n.is_read && !alertShown[n.id]; }).slice(0, 3).forEach(function (n) { alertShown[n.id] = 1; DSAlert.show(n.title, n.body, n.url, n.urgent); }); }).catch(function () {});
-      }
-      // плашка и звук — только на уведомления колокольчика (задачи, @упоминания, срочное); обычные сообщения чатов видны цифрой на «Команде»
-      if (prev && window.DSSound && (s.notif_unread || 0) > (prev.notif_unread || 0)) DSSound.play();
-      (s.urgent || []).slice(0, 3).forEach(function (m) { if (!shownUrgent[m.id]) { shownUrgent[m.id] = 1; if (prev || Date.now() / 1000 - m.ts < 86400) urgentBanner(m); } });   // после входа — свежие неподтверждённые срочные тоже всплывают
+      if (window.DSInbox) DSInbox.sync(s);
+      (s.urgent || []).slice(0, 3).forEach(function (m) { if (!shownUrgent[m.id]) { shownUrgent[m.id] = 1; if ((!window.DSInbox || DSInbox.level("urgentMsg") === 2) && (prev || Date.now() / 1000 - m.ts < 86400)) urgentBanner(m); } });   // после входа — свежие неподтверждённые срочные тоже всплывают
       emit("sync", s);
     }).catch(function () {}).finally(function () { refreshInFlight = null; });
     return refreshInFlight;
@@ -212,35 +209,11 @@
       chip.innerHTML = C.me ? E(C.me.name) + "<small>" + (C.me.role === "admin" ? "руководитель · кабинет" : "личный кабинет") + "</small>" : "Войти<small>вход по PIN</small>";
       chip.onclick = function () { location.hash = "#/me"; };
     }
-    var nb = document.querySelector('button[data-notif]');
-    if (nb) nb.onclick = function (e) { e.stopPropagation(); C.toggleNotifs(); };
+    if (window.DSInbox) DSInbox.mount();
   };
   C.on("login", C.afterNav); C.on("logout", C.afterNav); C.on("ready", C.afterNav);
 
-  /* колокольчик: список уведомлений */
-  C.toggleNotifs = function () {
-    var p = $("xPop");
-    if (p && p.classList.contains("on")) { p.classList.remove("on"); return; }
-    C.requireLogin().then(function () {
-      if (!p) { p = document.createElement("div"); p.id = "xPop"; p.className = "x-pop"; document.body.appendChild(p); }
-      p.classList.add("on"); p.innerHTML = '<h6>Уведомления</h6><div class="x-empty" style="padding:20px">Загрузка…</div>';
-      C.call("/notifications").then(function (r) {
-        p.innerHTML = '<h6>Уведомления<span id="xReadAll">Прочитать все</span></h6>' + (r.items.map(function (n) {
-          return '<div class="x-nt ' + (n.is_read ? "" : "unread") + (n.urgent ? " urg" : "") + '" data-id="' + n.id + '" data-u="' + E(n.url) + '"><span class="ni ' + (n.urgent ? "c-bad" : "c-blue") + '">' + ic(n.urgent ? "flame" : "bell") + "</span><div><b>" + E(n.title) + "</b><small>" + E(n.body) + "</small><small>" + new Date(n.ts * 1000).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "</small></div></div>";
-        }).join("") || '<div class="x-empty" style="padding:26px">Пока уведомлений нет</div>');
-        var ra = $("xReadAll"); if (ra) ra.onclick = function () { C.call("/notifications/read", { body: {} }).then(function () { C.refresh(); C.toggleNotifs(); }); };
-        /* открытие списка ничего не прочитывает: уведомление гаснет только после нажатия на него */
-        p.querySelectorAll(".x-nt").forEach(function (n, k) {
-          n.onclick = function () {
-            p.classList.remove("on"); var u = n.dataset.u || ""; var i = u.indexOf("#");
-            if (n.classList.contains("unread")) C.call("/notifications/read", { body: { id: +n.dataset.id } }).then(function () { C.refresh(); }).catch(function () {});
-            if (i >= 0) location.hash = u.slice(i);
-          };
-        });
-      }).catch(function (e) { p.innerHTML = '<div class="x-empty" style="padding:20px">' + E(e) + "</div>"; });
-    }, function () {});
-  };
-  document.addEventListener("click", function (e) { var p = $("xPop"); if (p && p.classList.contains("on") && !e.target.closest("#xPop") && !e.target.closest("[data-notif]")) p.classList.remove("on"); });
+  C.toggleNotifs = function () { if (window.DSInbox) DSInbox.toggle(); };
 
   /* ---------- push на это устройство ---------- */
   function b64ToU8(s) { var p = "=".repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
@@ -259,7 +232,7 @@
     if (!C.pushSupported()) return Promise.reject(C.pushWhy() || "Push недоступен на этом устройстве.");
     return Notification.requestPermission().then(function (perm) {
       if (perm !== "granted") throw "Уведомления не разрешены в браузере";
-      return navigator.serviceWorker.register("sw.js").then(function () { return navigator.serviceWorker.ready; });
+      return navigator.serviceWorker.register("sw.js?v=20261218n2").then(function () { return navigator.serviceWorker.ready; });
     }).then(function (reg) {
       return C.call("/push/key").then(function (k) {
         // старая подписка с другим ключом (от прежнего адреса/сервера) мешает новой — снимаем её и подписываемся заново
@@ -271,7 +244,7 @@
       .then(function () { try { localStorage.setItem("ds_push_user", String(C.me.id)); } catch (e) {} emit("push"); });
   };
   C.disablePush = function () {
-    return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+    return navigator.serviceWorker.getRegistration().then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; }).then(function (sub) {
       var p = sub ? C.call("/me/push/unsubscribe", { body: { endpoint: sub.endpoint } }).catch(function () {}).then(function () { return sub.unsubscribe(); }) : Promise.resolve();
       return p;
     }).then(function () { try { localStorage.removeItem("ds_push_user"); } catch (e) {} emit("push"); });
